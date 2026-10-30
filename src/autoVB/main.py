@@ -515,6 +515,8 @@ class autoVBMain:
             baseline_index=None if svgbaseline == 0 else svgbaseline,
             show_atom_labels=not hide_svg_labels,
             show_connection_labels=not hide_svg_labels,
+            **({'input_file': xmo_file.with_suffix('.xmi')}
+               if self.input_data.vbsettings.xmitype == '2026' else {}),
         )
         if result is not None:
             for line in xmo2svg_report_lines(result):
@@ -531,7 +533,8 @@ class autoVBMain:
         '''
         from .io.xmo_output_parser import XmoParser
         logger.info(f"Parsing XMVB output file {xmo_file} to extract information...")
-        self.parsed_data = XmoParser(xmo_file).parse()
+        external_input = xmo_file.with_suffix('.xmi') if self.input_data.vbsettings.xmitype == '2026' else None
+        self.parsed_data = XmoParser(xmo_file, input_file=external_input).parse()
         method = (method or self.input_data.method).upper()
 
         if self.parsed_data.converged is True:

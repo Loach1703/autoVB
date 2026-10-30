@@ -128,6 +128,8 @@ class XmoParsedData:
         lowdin_weights: `Lowdin Weights` 表中的 Lowdin 权重。
         inverse_weights: `Inverse Weights` 表中的权重。
         renormalized_weights: `Renormalized Weights` 表中的权重。
+        input_file: 显式提供的实际输入文件；用于没有输入回显的日志。
+        energy_source: `summary` 或 `last_converged_iteration`，没有能量时为 None。
     """
 
     source_file: Path
@@ -149,6 +151,8 @@ class XmoParsedData:
     lowdin_weights: list[XmoStructureWeight]
     inverse_weights: list[XmoStructureWeight]
     renormalized_weights: list[XmoStructureWeight]
+    input_file: Path | None = None
+    energy_source: str | None = None
 
     def to_dict(self) -> JsonDict:
         """将完整解析结果转换为适合 JSON 输出的字典。
@@ -158,6 +162,8 @@ class XmoParsedData:
         """
         return {
             "source_file": str(self.source_file),
+            "input_file": str(self.input_file) if self.input_file is not None else None,
+            "energy_source": self.energy_source,
             "method": self.method,
             "basis": self.basis,
             "ctrl_options": self.ctrl_options,
@@ -239,13 +245,15 @@ class XmoParser:
         re.IGNORECASE,
     )
 
-    def __init__(self, xmo_file: str | Path) -> None:
+    def __init__(self, xmo_file: str | Path, input_file: str | Path | None = None) -> None:
         """初始化解析器。
 
         Args:
             xmo_file: 需要解析的 `.xmo` 文件路径。
+            input_file: 可选的本次 `.xmi/.inp`，提供控制项、轨道定义和坐标。
         """
         self.xmo_file = Path(xmo_file)
+        self.input_file = Path(input_file).resolve() if input_file is not None else None
 
     def parse(self) -> XmoParsedData:
         """解析 `.xmo` 文件并返回结构化结果。
@@ -258,16 +266,29 @@ class XmoParser:
             ValueError: 文件中缺少必需片段或片段格式不符合预期。
         """
         lines = self._read_lines()
+        has_input_echo = any(self._strip_comment(line).lower() == "$ctrl" for line in lines)
+        if self.input_file is None and not has_input_echo:
+            is_2026 = any(
+                re.search(r"^\s*\S+\s+iscf\s*=.*\bnao\s*=", line, re.IGNORECASE)
+                or ("delta_energy" in line.lower() and self._is_convergence_header(line.split()))
+                for line in lines
+            )
+            if not is_2026:
+                raise ValueError('Output has no $ctrl input echo and its format is not recognized; '
+                                 'supply the actual .xmi/.inp with --input-file')
+            self.input_file = self._discover_input()
+        metadata_lines = (self.input_file.read_text(encoding="utf-8").splitlines()
+                          if self.input_file is not None else lines)
 
         # 先提取 XMO 中回显的输入片段，后续解析都基于这些块。
-        ctrl_lines = self._section_lines(lines, "$ctrl")
+        ctrl_lines = self._section_lines(metadata_lines, "$ctrl")
         ctrl_options = self._parse_ctrl_options(ctrl_lines)
         is_oeo = str(ctrl_options.get("orbtyp", "")).lower() == "oeo"
-        orb_lines = (self._section_lines(lines, "$orb")
-                     if not is_oeo or any(line.strip().lower() == "$orb" for line in lines) else [])
+        orb_lines = (self._section_lines(metadata_lines, "$orb")
+                     if not is_oeo or any(self._strip_comment(line).lower() == "$orb" for line in metadata_lines) else [])
         geo_lines = (self._section_lines(ctrl_lines, "&geo")
-                     if any(line.strip().lower() == "&geo" for line in ctrl_lines)
-                     else self._section_lines(lines, "$geo"))
+                     if any(self._strip_comment(line).lower() == "&geo" for line in ctrl_lines)
+                     else self._section_lines(metadata_lines, "$geo"))
 
         # $ctrl 决定方法、基组和活性空间大小；$orb 决定轨道到原子的映射
         method = self._parse_method(ctrl_lines)
@@ -278,10 +299,20 @@ class XmoParser:
         orbital_to_atom = {} if is_oeo else self._active_orbital_to_atom(orb, nao)
 
         # 能量摘要是可变字段，不同方法会给出不同的能量项，因此单独解析成字典供后续按需选取。
+        lines = self._final_calculation_lines(lines)
         energy_terms = self._parse_energy_terms(lines)
+        process = self._parse_convergence_process(lines)
+        converged = self._parse_converged(lines)
+        energy = self._parse_convergence_energy(method, energy_terms)
+        energy_source = "summary" if energy is not None else None
+        if energy is None and converged is True and method.lower() == "vbscf" and process:
+            energy = process[-1]["energy"]
+            energy_source = "last_converged_iteration"
 
         return XmoParsedData(
             source_file=self.xmo_file,
+            input_file=self.input_file,
+            energy_source=energy_source,
             method=method,
             basis=str(ctrl_options.get("basis", "")),
             ctrl_options=ctrl_options,
@@ -291,11 +322,11 @@ class XmoParser:
             orbital_to_atom=orbital_to_atom,
             geo=self._parse_geo(geo_lines),
             geo_text=self._section_plain_text(geo_lines),
-            converged=self._parse_converged(lines),
+            converged=converged,
             steps=self._parse_convergence_steps(lines),
-            energy=self._parse_convergence_energy(method, energy_terms),
+            energy=energy,
             energy_terms=energy_terms,
-            convergence_process=self._parse_convergence_process(lines),
+            convergence_process=process,
             cc_weights=self._parse_weight_table(
                 lines,
                 "WEIGHTS OF STRUCTURES",
@@ -321,6 +352,32 @@ class XmoParser:
                 unpaired_electron_count,
             ),
         )
+
+    def _discover_input(self) -> Path:
+        """Use matching names first, then one unambiguous VB input beside the log."""
+        candidates = sorted(path for path in self.xmo_file.parent.iterdir()
+                            if path.is_file() and path.suffix.lower() in ('.xmi', '.inp'))
+        named = [path for path in candidates if path.stem == self.xmo_file.stem]
+        # A matching filename is authoritative; never silently skip a broken same-name input.
+        if named:
+            candidates = named
+        else:
+            valid = []
+            for path in candidates:
+                with path.open(encoding='utf-8') as stream:
+                    if any(self._strip_comment(line).lower() == '$ctrl' for line in stream):
+                        valid.append(path)
+            candidates = valid
+        unique = sorted({path.resolve() for path in candidates})
+        if len(unique) == 1:
+            logger.info('Detected xmvb2026 output; using input %s', unique[0])
+            return unique[0]
+        if not unique:
+            raise ValueError('Detected xmvb2026 output, but no matching .xmi/.inp was found beside it; '
+                             'place the actual input there or supply --input-file')
+        raise ValueError('Multiple possible input files for xmvb2026 output: '
+                         + ', '.join(str(path) for path in unique)
+                         + '; select the actual one with --input-file')
 
     def _read_lines(self) -> list[str]:
         """读取 `.xmo` 文件的全部文本行。
@@ -351,7 +408,7 @@ class XmoParser:
         start_index: int | None = None
 
         for index, line in enumerate(lines):
-            if line.strip().lower() == normalized_section:
+            if self._strip_comment(line).lower() == normalized_section:
                 start_index = index
                 break
 
@@ -360,7 +417,7 @@ class XmoParser:
 
         collected: list[str] = []
         for line in lines[start_index + 1 :]:
-            if line.strip().lower() == section_end:
+            if self._strip_comment(line).lower() == section_end:
                 return collected
             collected.append(line)
 
@@ -443,12 +500,13 @@ class XmoParser:
         """按空白拆分 `$ctrl`，生成 `(key, value)` 项。"""
         in_raw_block = False
         for line in lines:
-            if line.strip().startswith("&"):
-                in_raw_block = line.strip().lower() != "&end"
+            clean_line = self._strip_comment(line)
+            if clean_line.startswith("&"):
+                in_raw_block = clean_line.lower() != "&end"
                 continue
             if in_raw_block:
                 continue
-            tokens = self._strip_comment(line).split()
+            tokens = clean_line.split()
             index = 0
             while index < len(tokens):
                 token = tokens[index]
@@ -607,6 +665,19 @@ class XmoParser:
                 return status == "converged"
         return None
 
+    def _final_calculation_lines(self, lines: list[str]) -> list[str]:
+        """Keep the last completed iteration/summary and its associated weight tables."""
+        summaries = [i for i, line in enumerate(lines) if self._CONVERGENCE_STATUS_RE.search(line)]
+        if not summaries:
+            return lines
+        last = summaries[-1]
+        headers = [i for i, line in enumerate(lines) if self._is_convergence_header(line.split())]
+        preceding = [i for i in headers if i < last]
+        following = [i for i in headers if i > last]
+        start = preceding[-1] if preceding and (len(summaries) < 2 or preceding[-1] > summaries[-2]) else last
+        end = following[0] if following else len(lines)
+        return lines[start:end]
+
     def _parse_convergence_steps(self, lines: list[str]) -> int | None:
         """读取收敛或失败摘要中的迭代步数。"""
         for line in lines:
@@ -674,9 +745,11 @@ class XmoParser:
                 continue
 
             # 表头列名直接作为字典键，因此额外的 TIME 列也能自然保留。
-            keys = [column.lower() for column in columns]
+            keys = ["de" if column.lower() == "delta_energy" else column.lower() for column in columns]
             process: list[ConvergenceRow] = []
             for row_line in lines[index + 1 :]:
+                if not row_line.strip() or re.fullmatch(r"[-=]+", row_line.strip()):
+                    continue
                 row = self._parse_convergence_row(row_line, keys)
                 if row is None:
                     if process:
@@ -689,7 +762,7 @@ class XmoParser:
 
     @staticmethod
     def _is_convergence_header(columns: list[str]) -> bool:
-        normalized_columns = [column.upper() for column in columns]
+        normalized_columns = ["DE" if column.upper() == "DELTA_ENERGY" else column.upper() for column in columns]
         return len(normalized_columns) >= 4 and normalized_columns[:4] == [
             "ITER",
             "ENERGY",
@@ -915,7 +988,7 @@ class XmoParser:
         return None
 
     def _strip_comment(self, line: str) -> str:
-        """移除一行中的 `#` 注释并去除首尾空白。
+        """移除一行中的 `#`/`;` 注释并去除首尾空白。
 
         Args:
             line: 原始文本行。
@@ -923,4 +996,4 @@ class XmoParser:
         Returns:
             去除注释和首尾空白后的文本。
         """
-        return line.split("#", 1)[0].strip()
+        return re.split(r"[#;]", line, maxsplit=1)[0].strip()

@@ -40,6 +40,7 @@ def xmo2png_file(
     projection: str = "pca",
     azimuth: float | None = None,
     elevation: float | None = None,
+    input_file: str | Path | None = None,
 ) -> Xmo2PngResult:
     """Draw the highest-weight structures at the original geometry; no calculations."""
     if (max_structures is not None and max_structures <= 0) or structures_per_row <= 0 or panel_size < 128:
@@ -52,7 +53,7 @@ def xmo2png_file(
     output = Path(output) if output is not None else source.with_name(source.stem + "_3d.png")
     if output.suffix.lower() not in (".png", ".html"):
         raise ValueError("PyVista output must use the .png or .html extension")
-    parsed = XmoParser(source).parse()
+    parsed = XmoParser(source, input_file=input_file).parse()
     # Reuse SVG structure selection/legends without rewriting XYZ beside the source.
     # Keep geometry indices intact; hydrogen visibility is handled by the 3D scene.
     with TemporaryDirectory(prefix="autovb-pyvista-xyz-") as directory:

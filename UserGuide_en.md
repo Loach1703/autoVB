@@ -435,6 +435,13 @@ xmoview molecule.xmo -f html --indices 12,35
 
 CLI defaults are now shared: top 6 structures, both weights, 3 panels per row, and hidden atom/connection labels. SVG hides ordinary H by default; PNG/HTML show all H by default. The old SVG defaults (20 structures, Lowdin only and visible labels) must be requested explicitly. PNG filenames no longer receive an automatic `_3d` suffix. The `.autovb` workflow settings `xmo2svg`/`draw_xmo` are unchanged.
 
+The parser detects input-echo outputs and xmvb2026 logs automatically. Echoes provide metadata directly. For xmvb2026, it first looks for a same-stem `.xmi/.inp` beside the log, then a unique local VB input containing `$ctrl`. No additional option is needed. Missing or ambiguous candidates raise an error; `--input-file` overrides automatic matching. Embedded `&geo ... &end` is supported, and the actual input path is recorded. All drawing aliases share this behavior.
+
+```bash
+xmoview xmvb-125835346.log
+xmo2html xmvb-125835346.log
+```
+
 ### 3.5 `fch2vb`
 
 `fch2vb` converts a Gaussian `.fch` file to GAMESS `.inp` through MOKIT's `fch2inp`, reads the orbital information, and writes a minimal XMVB `.xmi` containing the molecular geometry and initial-guess orbitals. It does not select an active space; `nae` and `nao` are both written as `0`, with `orbtyp=oeo`.
@@ -464,7 +471,7 @@ fch2vb C4H6.fch --basis cc-pVDZ --norb 15 -o C4H6_guess.xmi
 `xmo2json` converts an XMVB `.xmo` output into a JSON summary containing molecular information, the `orb` section, energies, convergence status, valence-bond structures, and structure weights.
 
 ```bash
-xmo2json <xmo-file> [-o OUTPUT]
+xmo2json <xmo-file> [-o OUTPUT] [--input-file INPUT]
 ```
 
 Arguments:
@@ -477,7 +484,10 @@ For example:
 ```bash
 xmo2json C6H6_vb.xmo
 xmo2json C6H6_vb.xmo -o results/C6H6.json
+xmo2json xmvb-125835346.log
 ```
+
+xmvb2026 iteration tables accept `Delta_Energy` and separator lines. Convergence comes from the convergence summary; `Job finished at` is not required. With repeated calculation blocks, energy and weights come from the last block having a convergence/failure summary; trailing incomplete iterations do not replace it. A converged VBSCF block without an explicit energy summary uses its final printed iteration energy, marked `energy_source=last_converged_iteration` in JSON. A subsequent explicit failure does not become an earlier success. External input and output source paths are retained.
 
 ### 3.7 `xmo2xmi`
 

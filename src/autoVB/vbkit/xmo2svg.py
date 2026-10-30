@@ -48,7 +48,7 @@ def xmo2svg_file(
     weight_table: str = DEFAULT_XMO_WEIGHT_TABLE,
     max_structures: int | None = DEFAULT_XMO_MAX_STRUCTURES,
     baseline_index: int | None = None,
-    charge: int = 0,
+    charge: int | None = None,
     hide_hydrogens: bool = True,
     write_individual_svgs: bool = False,
     show_atom_labels: bool = True,
@@ -64,6 +64,7 @@ def xmo2svg_file(
     circle_charges: bool = False,
     transparent_background: bool = False,
     panel_size: int | None = None,
+    input_file: str | Path | None = None,
 ) -> Xmo2SvgResult:
     """读取 XMO 并按指定连接关系生成价键结构 SVG。"""
     from ..draw_xmo.molecule_bond_variant_drawer import MoleculeBondVariantDrawer
@@ -83,7 +84,9 @@ def xmo2svg_file(
     if output_path.suffix.lower() != ".svg":
         raise ValueError("SVG output must use the .svg extension")
     output_dir = output_path.parent
-    parsed_data = XmoParser(xmo_path).parse()
+    parsed_data = XmoParser(xmo_path, input_file=input_file).parse()
+    if charge is None:
+        charge = int(parsed_data.ctrl_options.get('charge', parsed_data.ctrl_options.get('ncharge', 0)))
     converter = XmoToDrawerInputConverter(
         parsed_data,
         output_dir,

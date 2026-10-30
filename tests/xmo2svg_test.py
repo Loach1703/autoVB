@@ -86,7 +86,8 @@ def test_xmo2svg_workflow_setting_rejects_negative_baseline():
         VBSettings(svgbaseline=-1).validate()
 
 
-def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path):
+@pytest.mark.parametrize('xmitype', ['4', '2026'])
+def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path, xmitype):
     from autoVB.cli import xmo2svg as xmo2svg_module
 
     captured = {}
@@ -99,6 +100,7 @@ def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path):
         show_connection_labels,
         weight_table,
         baseline_index,
+        input_file=None,
     ):
         captured["xmo_file"] = xmo_file
         captured["projection"] = projection
@@ -106,6 +108,8 @@ def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path):
         captured["show_connection_labels"] = show_connection_labels
         captured["weight_table"] = weight_table
         captured["baseline_index"] = baseline_index
+        if input_file is not None:
+            captured['input_file'] = input_file
         return "result"
 
     monkeypatch.setattr(
@@ -114,6 +118,8 @@ def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path):
         fake_xmo2svg_file,
     )
     workflow = autoVBMain.__new__(autoVBMain)
+    from types import SimpleNamespace
+    workflow.input_data = SimpleNamespace(vbsettings=VBSettings(xmitype=xmitype))
     xmo_path = tmp_path / "sample.xmo"
 
     result = workflow.draw_xmo2svg(
@@ -123,6 +129,8 @@ def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path):
     )
 
     assert result == "result"
+    if xmitype == '2026':
+        assert captured.pop('input_file') == xmo_path.with_suffix('.xmi')
     assert captured == {
         "xmo_file": xmo_path,
         "projection": "optimized3d",

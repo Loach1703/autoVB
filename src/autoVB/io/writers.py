@@ -297,7 +297,7 @@ def write_json_summary(
     Returns:
         写出的 JSON 文件路径。
     """
-    charge = int(parsed_data.ctrl_options.get("ncharge", input_data.charge))
+    charge = int(parsed_data.ctrl_options.get("charge", parsed_data.ctrl_options.get("ncharge", input_data.charge)))
     multiplicity = int(parsed_data.ctrl_options.get("nmul", input_data.spin))
 
     summary = {
@@ -325,6 +325,10 @@ def write_json_summary(
         "structures": _merge_structure_weights(parsed_data),
     }
 
+    if parsed_data.energy_source == "last_converged_iteration":
+        summary['calculation']['energy_source'] = parsed_data.energy_source
+    if parsed_data.input_file is not None:
+        summary['source'] = {'output_file': str(parsed_data.source_file), 'input_file': str(parsed_data.input_file)}
     output_path = Path(output) if output else Path(f"{input_data.filename}.json")
     output_path.write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",

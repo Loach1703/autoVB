@@ -30,7 +30,8 @@ def xmoview(argv=None, *, default_format="svg", prog="xmoview") -> int:
     parser = argparse.ArgumentParser(
         prog=prog, description="View XMO VB structures as 2D SVG, 3D PNG or interactive HTML.",
     )
-    parser.add_argument("xmo_file", type=Path, help="input .xmo file")
+    parser.add_argument("xmo_file", type=Path, help="XMVB .xmo output or xmvb2026 .log")
+    parser.add_argument("--input-file", type=Path, help="override automatic matching of the output's .xmi/.inp input")
     parser.add_argument("-f", "--format", choices=("svg", "png", "html"),
                         help=f"output format; inferred from -o, otherwise {default_format}")
     parser.add_argument("-o", "--output", type=Path, help="output path; default: <input stem>.<format>")
@@ -59,7 +60,7 @@ def xmoview(argv=None, *, default_format="svg", prog="xmoview") -> int:
 
     two_d = parser.add_argument_group("2D SVG options")
     two_d.add_argument("--connectivity", choices=("orb", "rdkit"), help="connectivity source (default: orb)")
-    two_d.add_argument("--charge", type=int, help="total charge for RDKit bond-order perception (default: 0)")
+    two_d.add_argument("--charge", type=int, help="total charge for RDKit bond-order perception (default: input/output charge, otherwise 0)")
     two_d.add_argument("--layout", choices=("rdkit", "pca", "optimized3d", "contact"), help="2D layout (default: rdkit)")
     condensed = two_d.add_mutually_exclusive_group()
     condensed.add_argument("--condense-hydrogens", dest="condense_hydrogens", action="store_true", default=None)
@@ -130,12 +131,14 @@ def xmoview(argv=None, *, default_format="svg", prog="xmoview") -> int:
         circle_charges=args.circle_charges,
         transparent_background=args.transparent_background,
     )
+    if args.input_file is not None:
+        common['input_file'] = args.input_file
     if output_format == "svg":
         from .xmo2svg import xmo2svg_file, xmo2svg_report_lines
 
         result = xmo2svg_file(
             args.xmo_file, output=output, connectivity=args.connectivity or "orb",
-            charge=args.charge if args.charge is not None else 0,
+            charge=args.charge,
             projection=layout, hide_hydrogens=not args.show_hydrogens,
             condense_hydrogens=args.condense_hydrogens is not False,
             write_individual_svgs=args.write_individual, panel_size=args.panel_size, **common,

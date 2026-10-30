@@ -430,6 +430,13 @@ xmoview molecule.xmo -f html --indices 12,35
 
 命令行默认值现在统一：前六个结构、`both` 权重、每行三个面板、隐藏原子编号和连接说明。氢原子按格式设置默认值：SVG 隐藏普通氢，PNG/HTML 显示全部氢。原先 SVG 命令默认的 20 个结构、Löwdin 单表和显示标签需要显式指定；原先 PNG 的 `_3d` 文件名后缀不再自动添加。这些变更不改变 `.autovb` 中的 `xmo2svg`/`draw_xmo` 工作流设置。
 
+解析器自动区分含输入回显的输出和 xmvb2026 日志：前者直接读取回显；后者先找同目录、同文件名主体的 `.xmi/.inp`，没有同名文件时使用同目录中唯一含 `$ctrl` 的输入文件。无需额外参数。多个候选或缺少输入时明确报错，可用 `--input-file` 手动指定。解析器支持 `$ctrl` 内嵌 `&geo ... &end`，并记录实际使用的输入路径。所有绘图别名共用此规则。
+
+```bash
+xmoview xmvb-125835346.log
+xmo2html xmvb-125835346.log
+```
+
 ### 3.5 `fch2vb`
 
 `fch2vb` 调用 MOKIT 的 `fch2inp` 将 Gaussian `.fch` 转换为 GAMESS `.inp`，读取其中的轨道信息，并生成只包含初猜轨道和分子坐标的最小 XMVB `.xmi` 文件。该工具不进行活性空间选择，生成的活性电子数和活性轨道数均为 `0`，轨道类型为 `oeo`。
@@ -459,7 +466,7 @@ fch2vb C4H6.fch --basis cc-pVDZ --norb 15 -o C4H6_guess.xmi
 `xmo2json` 读取 XMVB `.xmo` 文件并生成 JSON 摘要。摘要包含分子信息、`orb` 部分、能量、收敛状态、价键结构和结构权重等结果，便于后续批量统计和数据集处理。
 
 ```bash
-xmo2json <xmo-file> [-o OUTPUT]
+xmo2json <xmo-file> [-o OUTPUT] [--input-file INPUT]
 ```
 
 参数：
@@ -472,6 +479,7 @@ xmo2json <xmo-file> [-o OUTPUT]
 ```bash
 xmo2json C6H6_vb.xmo
 xmo2json C6H6_vb.xmo -o results/C6H6.json
+xmo2json xmvb-125835346.log
 ```
 
 ### 3.7 `xmo2xmi`
