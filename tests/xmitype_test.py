@@ -46,9 +46,10 @@ def test_output_defaults_and_legacy_format(tmp_path, xmitype, expected):
 
 
 @pytest.mark.parametrize("iscf", [7, 8, 9])
-@pytest.mark.parametrize("options", ["xmitype=open,iscf={}", "iscf={},xmitype=open"])
-def test_open_explicit_iscf_is_independent_of_parameter_order(iscf, options):
-    assert parse_options(options.format(iscf)).iscf == iscf
+@pytest.mark.parametrize("xmitype", ["open", "2026"])
+@pytest.mark.parametrize("options", ["xmitype={xmitype},iscf={iscf}", "iscf={iscf},xmitype={xmitype}"])
+def test_modern_explicit_iscf_is_independent_of_parameter_order(iscf, xmitype, options):
+    assert parse_options(options.format(iscf=iscf, xmitype=xmitype)).iscf == iscf
 
 
 @pytest.mark.parametrize("value", ["2", "5", "6", "0", "10", "8.5", "bad", "true"])
@@ -127,9 +128,10 @@ def test_nbo_and_gvb_propagate_output_type(kind, method, xmitype, expected):
 
 
 @pytest.mark.parametrize("iscf", [7, 8, 9])
-def test_stream_preparation_does_not_override_open_iscf(tmp_path, monkeypatch, iscf):
+@pytest.mark.parametrize("xmitype", ["open", "2026"])
+def test_stream_preparation_preserves_modern_iscf(tmp_path, monkeypatch, iscf, xmitype):
     monkeypatch.chdir(tmp_path)
-    settings = VBSettings(xmitype="open", iscf=iscf, bovb_stream=True)
+    settings = VBSettings(xmitype=xmitype, iscf=iscf, bovb_stream=True)
     model = orbital_model(XMVBNBO, settings, "bovb")
     model.get_aoi = lambda auto_set: (2, 2, [1, 2])
     model.split_inactive_active_orbitals = lambda indices: None
@@ -141,20 +143,25 @@ def test_stream_preparation_does_not_override_open_iscf(tmp_path, monkeypatch, i
     workflow.xmi_name = "h2_vb"
     workflow.generate_nbo_to_xmi()
     text = (tmp_path / "h2_vb.xmi").read_text()
-    assert f"iscf={iscf}\n" in text and "eigensolver=davidson\n" in text
+    assert f"iscf={iscf}\n" in text
+    assert ("eigensolver=davidson\n" in text) == (xmitype == "open")
 
 
-def test_blw_preparation_does_not_force_iscf5_in_open_mode(tmp_path, monkeypatch):
+@pytest.mark.parametrize("xmitype", ["open", "2026"])
+@pytest.mark.parametrize("iscf", [7, 8, 9])
+def test_blw_preparation_preserves_modern_iscf(tmp_path, monkeypatch, xmitype, iscf):
     monkeypatch.chdir(tmp_path)
     workflow = autoVBMain.__new__(autoVBMain)
-    workflow.wxp = SimpleNamespace(get_xmidata=lambda method_override: xmi_data(xmitype="open"))
+    data = xmi_data(xmitype=xmitype)
+    data.iscf = iscf
+    workflow.wxp = SimpleNamespace(get_xmidata=lambda method_override: data)
     workflow.input_data = SimpleNamespace(xmi_passthrough=XMIPassthrough())
     workflow.blw_name = "h2_blw"
     workflow.generate_blw_to_xmi()
-    assert "iscf=8\n" in (tmp_path / "h2_blw.xmi").read_text()
+    assert f"iscf={iscf}\n" in (tmp_path / "h2_blw.xmi").read_text()
 
 
-@pytest.mark.parametrize("xmitype,iscf,final_iscf", [("4", 5, 2), ("open", 7, 7), ("open", 8, 8), ("open", 9, 9)])
+@pytest.mark.parametrize("xmitype,iscf,final_iscf", [("4", 5, 2), ("2026", 5, 2), ("2026", 7, 7), ("2026", 8, 8), ("2026", 9, 9), ("open", 7, 7), ("open", 8, 8), ("open", 9, 9)])
 def test_bovb_stream_final_conversion_retains_open_settings(tmp_path, monkeypatch, xmitype, iscf, final_iscf):
     monkeypatch.chdir(tmp_path)
     initial = xmi_data(xmitype=xmitype)
@@ -172,3 +179,27 @@ def test_bovb_stream_final_conversion_retains_open_settings(tmp_path, monkeypatc
     text = (tmp_path / "h2_bovb.xmi").read_text()
     assert "\nbovb\n" in text and f"iscf={final_iscf}\n" in text
     assert ("eigensolver=davidson\n" in text) == (xmitype == "open")
+
+
+@pytest.mark.parametrize("kind", [XMVBNBO, XMVBGVB])
+@pytest.mark.parametrize("method", ["vbscf", "bovb"])
+@pytest.mark.parametrize("iscf", [7, 8, 9])
+def test_2026_solver_reaches_writer_from_orbital_model(tmp_path, kind, method, iscf):
+    data = orbital_model(kind, VBSettings(xmitype="2026", iscf=iscf), method).get_xmidata()
+    path = tmp_path / "modern.xmi"
+    write_xmi_file(path, data)
+    assert f"iscf={iscf}\n" in path.read_text()
+
+
+@pytest.mark.parametrize("iscf", [7, 8, 9])
+def test_2026_hao_precursor_retains_solver(tmp_path, iscf):
+    workflow = autoVBMain.__new__(autoVBMain)
+    workflow.input_data = SimpleNamespace(
+        vbsettings=VBSettings(xmitype="2026", iscf=iscf, orb="oeo"),
+        xmi_passthrough=XMIPassthrough(),
+    )
+    data = xmi_data(xmitype="2026")
+    data.iscf = iscf
+    path = workflow._write_vb_input(tmp_path / "h2.xmi", data)
+    assert path.name == "h2_hao.xmi"
+    assert f"iscf={iscf}\n" in path.read_text()

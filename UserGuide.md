@@ -164,6 +164,8 @@ opt参数，暂未实现
 ##### 2.3.3.3 iscf=n
 配置 XMVB 轨道优化的方式。可选值包括 `2`, `5`, `6`。默认值为 `5`，具体含义参见 [XMVB 文档](https://xmvb.xmu.edu.cn/docs/xmvb/content.html#iscf-n)。
 
+当 `xmitype=2026` 时，也支持 `iscf=7/8/9`，默认仍为 `5`；显式设置的 `7/8/9` 会在 BLW、HAO 前置计算及 BOVB 各阶段保留，不强制添加求解器选项。
+
 当 `xmitype=open` 时，只接受整数 `7`、`8`、`9`，默认值为 `8`；显式提供其他值会抛出 `ValueError`。
 
 ##### 2.3.3.4 sort
@@ -188,7 +190,7 @@ opt参数，暂未实现
 仅在使用 BOVB 方法时生效。开启后先以 `xxx_vb` 为文件名进行 VBSCF 计算，再使用 VBSCF 生成的 `.orb` 轨道初猜生成 `xxx_bovb.xmi` 并进行 BOVB 计算。当前仅解析第一阶段 VBSCF 并输出 `xxx_vb.json`；BOVB 的 `.xmo` 文件会正常保留，但暂不解析或生成 JSON 和 SVG。当同时设置 `novb` 时，该参数会被忽略。
 
 ##### 2.3.3.10 xmitype=n
-字符串参数，选择输出的 XMI 类型，可选 `4`、`2026`、`open`，默认为 `4`。`4` 保持现有格式；`2026` 将坐标作为 `&geo ... &end` 内嵌在 `$ctrl` 中，总电荷使用 `charge=`，并将 `int=libcint` 输出为 `int=exact`。显式指定的 `exact`、`lr` 或其他积分值照常保留；其他控制项及透传选项不筛除，不额外检查目标程序的支持范围。`open` 默认使用 `iscf=8`，仅允许 `iscf=7/8/9`，并在 `$ctrl` 中自动写入唯一的 `eigensolver=davidson`。已有透传的求解器设置会被替换。此模式的 `iscf` 设置也用于 BLW 初猜和 BOVB 两阶段计算，不再由流程强制改为 `5` 或 `2`。`xmitype` 本身是 autoVB 参数，不作为 XMVB 关键字写出。
+字符串参数，选择输出的 XMI 类型，可选 `4`、`2026`、`open`，默认为 `4`。`4` 保持现有格式；`2026` 将坐标作为 `&geo ... &end` 内嵌在 `$ctrl` 中，总电荷使用 `charge=`，并将 `int=libcint` 输出为 `int=exact`。显式指定的 `exact`、`lr` 或其他积分值照常保留；其他控制项及透传选项不筛除，不额外检查目标程序的支持范围。`open` 默认使用 `iscf=8`，仅允许 `iscf=7/8/9`，并在 `$ctrl` 中自动写入唯一的 `eigensolver=davidson`。已有透传的求解器设置会被替换。此模式的 `iscf` 设置也用于 BLW 初猜和 BOVB 两阶段计算，不再由流程强制改为 `5` 或 `2`。
 
 ```text
 autovb{xmitype=open}
@@ -208,7 +210,7 @@ autovb{xmitype=2026}
 
 `mixed` 写出 `orbtyp=hao`、`frgtyp=atom`，通过 `$orb` 扩展非活性轨道的原子范围；两个 OEO 模式写出 `orbtyp=oeo`，并给所有轨道提供全体系的 `$orb` 定义。显式选择 `mixed` 或 OEO 时，会替换透传的 `orbtyp`、`frgtyp`，其他控制选项照常保留。`orb` 本身不作为 XMVB 关键字写出。
 
-`orb=oeo` 使用 `xxx_vb_hao.xmi` 进行 HAO-VBSCF，随后读取 `xxx_vb_hao.orb` 并生成 `xxx_vb.xmi`。若检测到 HAO 未收敛则停止。与 `bovb_stream` 组合时，顺序为 HAO-VBSCF → OEO-VBSCF → OEO-BOVB；与 `guess=blw` 组合时，BLW 初猜计算位于这些阶段之前。`xmitype=open` 的 `iscf` 设置在 HAO 阶段继续保留，其他格式的 HAO 预计算使用 `iscf=5`。
+`orb=oeo` 使用 `xxx_vb_hao.xmi` 进行 HAO-VBSCF，随后读取 `xxx_vb_hao.orb` 并生成 `xxx_vb.xmi`。若检测到 HAO 未收敛则停止。与 `bovb_stream` 组合时，顺序为 HAO-VBSCF → OEO-VBSCF → OEO-BOVB；与 `guess=blw` 组合时，BLW 初猜计算位于这些阶段之前。`xmitype=open` 的 `iscf` 设置，以及 `xmitype=2026` 显式设置的 `iscf=7/8/9` 在 HAO 阶段继续保留；其余情况的 HAO 预计算使用 `iscf=5`。
 
 `orb=oeo,novb` 只准备 HAO 前置输入，不运行 HAO，也不生成依赖其收敛轨道的 OEO 输入。`guess=blw` 原有的 BLW 初猜计算行为不受此设置改变。OEO 结果可解析能量和轨道结构权重，但不提供轨道到单个原子的映射，因此自动原子连线绘图会跳过。
 
@@ -487,7 +489,7 @@ xmo2json xmvb-125835346.log
 `xmo2xmi` 读取 `.xmi` 文件，并用同目录下与其同名的 `.orb` 文件替换 XMVB 初猜轨道；其余输入内容保持不变。该工具适用于用一次 XMVB 计算生成的 `.orb` 作为下一次计算初猜的情况。
 
 ```bash
-xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6}]
+xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6,7,8,9}]
 ```
 
 参数：
@@ -495,7 +497,7 @@ xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6}]
 - `<xmi-file>`：输入的 XMVB `.xmi` 文件，同时需要存在同名 `.orb` 文件。
 - `-o`、`--output`：输出 `.xmi` 路径，默认命名为 `<原文件名>_new.xmi`。
 - `--method METHOD`：替换 `$ctrl` 中的计算方法，例如 `vbpt2` 或 `bovb`；默认不修改方法。
-- `--iscf {2,5,6}`：替换 `$ctrl` 中的 `iscf`；默认不修改 `iscf`。
+- `--iscf {2,5,6,7,8,9}`：替换 `$ctrl` 中的 `iscf`；默认不修改 `iscf`。
 
 例如：
 

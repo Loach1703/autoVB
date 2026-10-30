@@ -51,7 +51,7 @@ def xmo2xmi(argv=None) -> int:
     parser.add_argument(
         "--iscf",
         type=int,
-        choices=(2, 5, 6),
+        choices=(2, 5, 6, 7, 8, 9),
         default=None,
         help="replace iscf in $ctrl",
     )

@@ -169,6 +169,8 @@ Specifies the integral method used by XMVB. Available values are `libcint`, `ri`
 ##### 2.3.3.3 iscf=n
 Specifies the orbital-optimization method used by XMVB. Available values are `2`, `5`, and `6`. The default is `5`. See the [XMVB documentation](https://xmvb.xmu.edu.cn/docs/xmvb/content.html#iscf-n) for details.
 
+With `xmitype=2026`, `iscf=7/8/9` are also supported; the default remains `5`. Explicit `7/8/9` settings are retained through BLW, HAO, and BOVB stages without forcing an eigensolver option.
+
 With `xmitype=open`, only integers `7`, `8`, and `9` are accepted, with a default of `8`. Explicitly supplying any other value raises `ValueError`.
 
 ##### 2.3.3.4 sort
@@ -216,7 +218,7 @@ Selects the orbital expansion mode. The default is `hao`. This option is indepen
 
 `mixed` writes `orbtyp=hao` and `frgtyp=atom`, expanding only inactive domains in `$orb`. Both OEO modes write `orbtyp=oeo` and explicit all-atom `$orb` definitions for every orbital. Explicit `mixed` and OEO modes replace passthrough `orbtyp` and `frgtyp` options while retaining other controls. `orb` itself is not emitted as an XMVB keyword.
 
-With `orb=oeo`, autoVB runs HAO-VBSCF using `xxx_vb_hao.xmi`, then reads `xxx_vb_hao.orb` to generate `xxx_vb.xmi`. A detected HAO convergence failure stops the sequence. With `bovb_stream`, the sequence is HAO-VBSCF → OEO-VBSCF → OEO-BOVB. With `guess=blw`, the existing BLW initial-guess calculation precedes these stages. The HAO stage retains the configured ISCF for `xmitype=open` and uses `iscf=5` for other formats.
+With `orb=oeo`, autoVB runs HAO-VBSCF using `xxx_vb_hao.xmi`, then reads `xxx_vb_hao.orb` to generate `xxx_vb.xmi`. A detected HAO convergence failure stops the sequence. With `bovb_stream`, the sequence is HAO-VBSCF → OEO-VBSCF → OEO-BOVB. With `guess=blw`, the existing BLW initial-guess calculation precedes these stages. The HAO stage retains the configured ISCF for `xmitype=open` and explicit `iscf=7/8/9` for `xmitype=2026`; otherwise it uses `iscf=5`.
 
 `orb=oeo,novb` only prepares the HAO precursor: it does not run HAO or generate an OEO input requiring its converged orbitals. The existing BLW initial-guess calculation behavior for `guess=blw` remains unchanged. OEO energies and orbital structure weights are parsed without assigning delocalized orbitals to individual atoms, so automatic atom-mapped drawing is skipped.
 
@@ -494,7 +496,7 @@ xmvb2026 iteration tables accept `Delta_Energy` and separator lines. Convergence
 `xmo2xmi` reads an `.xmi` file and replaces its initial-guess orbitals with the same-directory `.orb` file, while keeping the other input sections unchanged.
 
 ```bash
-xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6}]
+xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6,7,8,9}]
 ```
 
 Arguments:
@@ -502,7 +504,7 @@ Arguments:
 - `<xmi-file>`: Input XMVB `.xmi` file; a same-name `.orb` file must also exist.
 - `-o`/`--output`: Output `.xmi` path, defaulting to `<input-name>_new.xmi`.
 - `--method METHOD`: Replace the method in `$ctrl`, for example `vbpt2` or `bovb`; unchanged by default.
-- `--iscf {2,5,6}`: Replace `iscf` in `$ctrl`; unchanged by default.
+- `--iscf {2,5,6,7,8,9}`: Replace `iscf` in `$ctrl`; unchanged by default.
 
 For example:
 

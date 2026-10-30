@@ -1,3 +1,5 @@
+import pytest
+
 from autoVB.cli.xmo2xmi import xmo2xmi, xmo2xmi_file
 from autoVB.io.readers import read_xmi_and_orb
 
@@ -98,3 +100,12 @@ def test_xmo2xmi_preserves_crlf_outside_replaced_content(tmp_path):
         1,
     )
     assert output_path.read_bytes().decode("utf-8") == expected
+
+
+@pytest.mark.parametrize("iscf", [7, 8, 9])
+def test_xmo2xmi_cli_accepts_modern_iscf(tmp_path, iscf):
+    path = tmp_path / "sample.xmi"
+    path.write_text(XMI_TEXT.replace("str=full", "str=full\niscf=5"))
+    path.with_suffix(".orb").write_text(ORB_TEXT)
+    assert xmo2xmi([str(path), "--iscf", str(iscf)]) == 0
+    assert f"iscf={iscf}\n" in (tmp_path / "sample_new.xmi").read_text()

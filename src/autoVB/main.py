@@ -21,7 +21,7 @@ from .utils.utils import (
     find_tool,
 )
 from .io.logging_config import get_logger
-from .utils.xmi import resolve_xmi_iscf
+from .utils.xmi import resolve_xmi_iscf, resolve_xmi_stage_iscf
 from .utils.orbital_modes import ORB_MODES, without_orbital_options
 from .nbo.nbo import XMVBNBO
 
@@ -383,8 +383,7 @@ class autoVBMain:
 
         if self._use_bovb_stream():
             xmidata.method = 'vbscf'
-            if xmidata.xmitype != 'open':
-                xmidata.iscf = 5
+            xmidata.iscf = resolve_xmi_stage_iscf(xmidata.xmitype, xmidata.iscf, 5)
         
         xmi_path = self._write_vb_input(xmi_path, xmidata)
         logger.info(f"Generated XMVB input file {xmi_path} successfully.")
@@ -395,8 +394,7 @@ class autoVBMain:
 
         xmi_path = Path(f"{self.blw_name}.xmi")
         xmidata = self.wxp.get_xmidata(method_override='blw')
-        if xmidata.xmitype != 'open':
-            xmidata.iscf = 5
+        xmidata.iscf = resolve_xmi_stage_iscf(xmidata.xmitype, xmidata.iscf, 5)
         write_xmi_file(xmi_path, xmidata, self.input_data.xmi_passthrough)
         logger.info(f"Generated BLW initial-guess input file {xmi_path} successfully with iscf={xmidata.iscf}.")
 
@@ -419,8 +417,7 @@ class autoVBMain:
         xmidata = xg.get_xmidata()
         if self._use_bovb_stream():
             xmidata.method = 'vbscf'
-            if xmidata.xmitype != 'open':
-                xmidata.iscf = 5
+            xmidata.iscf = resolve_xmi_stage_iscf(xmidata.xmitype, xmidata.iscf, 5)
         xmi_path = self._write_vb_input(xmi_path, xmidata)
         logger.info(f"Generated XMVB input file {xmi_path} successfully from GVB orbitals.")
 
@@ -436,7 +433,7 @@ class autoVBMain:
             self._oeo_target_data = data
             path = path.with_name(f"{path.stem}_hao.xmi")
             data = replace(data, orb='hao', method='vbscf',
-                           iscf=data.iscf if data.xmitype == 'open' else 5)
+                           iscf=resolve_xmi_stage_iscf(data.xmitype, data.iscf, 5))
             passthrough = replace(passthrough, ctrl_extra_lines=without_orbital_options(
                 passthrough.ctrl_extra_lines)) if passthrough is not None else None
         write_xmi_file(path, data, passthrough)
@@ -634,8 +631,8 @@ class autoVBMain:
             Path(f"{self.xmi_name}.xmi"),
             Path(f"{self.bovb_name}.xmi"),
             "bovb",
-            (resolve_xmi_iscf('open', self.input_data.vbsettings.iscf)
-             if self.input_data.vbsettings.xmitype == 'open' else 2),
+            resolve_xmi_stage_iscf(self.input_data.vbsettings.xmitype,
+                                   self.input_data.vbsettings.iscf, 2),
         )
 
         log_subroutine("Entry XMVB BOVB Calculation")
