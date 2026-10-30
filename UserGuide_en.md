@@ -189,7 +189,7 @@ Specifies the initial guess used by XMVB and how the active space is selected. A
 Truncates each molecular orbital to a single atom by setting basis-function coefficients on all other atoms to zero, thereby producing a localized initial guess. XMVB generally performs this truncation automatically, so this option is usually unnecessary.
 
 ##### 2.3.3.7 novb
-Skips the XMVB calculation and generates only the input file. This option is recommended when XMVB is unavailable or when the generated input file needs to be edited manually.
+Prepares the final VB input without running the final VB calculation. HAO preparation for `orb=oeo` and BLW initial-guess calculations for `guess=blw` still run and require XMVB. Without XMVB, use a regular initial guess with `orb=hao/mixed/oeo_direct`.
 
 ##### 2.3.3.8 nogvb
 Skips the GVB calculation and reads existing MOKIT output.
@@ -220,7 +220,7 @@ Selects the orbital expansion mode. The default is `hao`. This option is indepen
 
 With `orb=oeo`, autoVB runs HAO-VBSCF using `xxx_vb_hao.xmi`, then reads `xxx_vb_hao.orb` to generate `xxx_vb.xmi`. A detected HAO convergence failure stops the sequence. With `bovb_stream`, the sequence is HAO-VBSCF → OEO-VBSCF → OEO-BOVB. With `guess=blw`, the existing BLW initial-guess calculation precedes these stages. The HAO stage retains the configured ISCF for `xmitype=open` and explicit `iscf=7/8/9` for `xmitype=2026`; otherwise it uses `iscf=5`.
 
-`orb=oeo,novb` only prepares the HAO precursor: it does not run HAO or generate an OEO input requiring its converged orbitals. The existing BLW initial-guess calculation behavior for `guess=blw` remains unchanged. OEO energies and orbital structure weights are parsed without assigning delocalized orbitals to individual atoms, so automatic atom-mapped drawing is skipped.
+`orb=oeo,novb` runs the HAO precursor, reads its converged `.orb`, and generates the final OEO input `xxx_vb.xmi`, then stops before the final OEO calculation. This combination still requires XMVB. The existing BLW initial-guess calculation behavior for `guess=blw` remains unchanged. OEO energies and orbital structure weights are parsed without assigning delocalized orbitals to individual atoms, so automatic atom-mapped drawing is skipped.
 
 ```text
 autovb{orb=mixed}

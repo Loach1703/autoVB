@@ -181,7 +181,7 @@ opt参数，暂未实现
 对分子轨道作单原子截断（将指定原子外的基函数清零），以生成定域的初猜。一般来说，XMVB 会自动进行截断，所以不需要使用此功能。
 
 ##### 2.3.3.7 novb
-不进行 XMVB 计算，只生成输入文件。当环境中没有可用的 XMVB 或希望手动修改生成的输入文件时推荐使用该选项。
+只准备最终 VB 输入文件，不运行最终 VB 计算。`orb=oeo` 仍运行 HAO 前置计算，`guess=blw` 仍运行 BLW 初猜计算，因此这些组合需要 XMVB。若无 XMVB，可使用普通初猜配合 `orb=hao/mixed/oeo_direct`。
 
 ##### 2.3.3.8 nogvb
 不进行 GVB 计算，读取 MOKIT 的计算输出。
@@ -212,7 +212,7 @@ autovb{xmitype=2026}
 
 `orb=oeo` 使用 `xxx_vb_hao.xmi` 进行 HAO-VBSCF，随后读取 `xxx_vb_hao.orb` 并生成 `xxx_vb.xmi`。若检测到 HAO 未收敛则停止。与 `bovb_stream` 组合时，顺序为 HAO-VBSCF → OEO-VBSCF → OEO-BOVB；与 `guess=blw` 组合时，BLW 初猜计算位于这些阶段之前。`xmitype=open` 的 `iscf` 设置，以及 `xmitype=2026` 显式设置的 `iscf=7/8/9` 在 HAO 阶段继续保留；其余情况的 HAO 预计算使用 `iscf=5`。
 
-`orb=oeo,novb` 只准备 HAO 前置输入，不运行 HAO，也不生成依赖其收敛轨道的 OEO 输入。`guess=blw` 原有的 BLW 初猜计算行为不受此设置改变。OEO 结果可解析能量和轨道结构权重，但不提供轨道到单个原子的映射，因此自动原子连线绘图会跳过。
+`orb=oeo,novb` 会运行 HAO 前置计算，读取收敛的 `.orb`，生成最终 OEO 输入 `xxx_vb.xmi` 后停止，不执行最终 OEO 计算；此组合仍需要 XMVB。`guess=blw` 原有的 BLW 初猜计算行为不受此设置改变。OEO 结果可解析能量和轨道结构权重，但不提供轨道到单个原子的映射，因此自动原子连线绘图会跳过。
 
 ```text
 autovb{orb=mixed}

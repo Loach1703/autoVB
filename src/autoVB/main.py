@@ -710,11 +710,14 @@ class autoVBMain:
             log_subroutine("Entry NBO to XMI Conversion")
             self.timed_call("generate_nbo_to_xmi", self.generate_nbo_to_xmi)
 
-        # VB计算是可选的，如果novb设置为True，则跳过VB计算步骤，仅生成 .xmi 文件
+        # OEO 输入依赖收敛的 HAO 轨道；novb 只跳过最终计算。
+        if self.input_data.vbsettings.orb == 'oeo':
+            if not self.xmvb_exe:
+                raise EnvironmentError("XMVB executable is required for the HAO precursor when orb=oeo, including with novb. Use orb=oeo_direct to prepare an OEO input without HAO.")
+            self.run_oeo_preparation()
+
         if self.input_data.vbsettings.novb:
-            logger.info("VB calculation is skipped due to novb setting.(only generate xmi file from NBO orbitals)")
-            if self.input_data.vbsettings.orb == 'oeo':
-                logger.info("Only the HAO precursor is prepared; OEO input requires its converged .orb file.")
+            logger.info("Final VB calculation is skipped due to novb; the input file is ready.")
         else:
             log_subroutine("Entry XMVB Calculation")
             if not self.xmvb_exe:
@@ -724,8 +727,6 @@ class autoVBMain:
                     "Starting final %s calculation with the converged BLW initial guess.",
                     self.input_data.method.upper(),
                 )
-            if self.input_data.vbsettings.orb == 'oeo':
-                self.run_oeo_preparation()
             if bovb_stream:
                 xmo_path = self.run_bovb_stream()
             else:
@@ -758,6 +759,7 @@ class autoVBMain:
 
         if (
             not self.input_data.vbsettings.nojson
+            and not self.input_data.vbsettings.novb
             and hasattr(self, 'parsed_data')
             and not is_bovb
         ):

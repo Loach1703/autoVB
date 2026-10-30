@@ -137,17 +137,47 @@ def test_oeo_composes_with_blw_guess_and_bovb_stream(tmp_path, monkeypatch):
     assert "\nbovb\n" in Path("test_bovb.xmi").read_text()
 
 
-def test_novb_prepares_only_hao_precursor(tmp_path, monkeypatch):
+@pytest.mark.parametrize("xmitype", ["4", "2026"])
+def test_novb_runs_hao_and_prepares_oeo_input(tmp_path, monkeypatch, xmitype):
+    job, calls, _ = workflow(tmp_path, monkeypatch, "oeo", novb=True)
+    job.input_data.vbsettings.nojson = False
+    job.input_data.vbsettings.xmitype = xmitype
+    original = job.read_nbo()
+    get_data = original.get_xmidata
+    original.get_xmidata = lambda **kwargs: replace(get_data(**kwargs), xmitype=xmitype)
+    job.read_nbo = lambda: original
+    job.main()
+    assert calls == ["test_vb_hao"]
+    assert Path("test_vb_hao.xmi").exists()
+    text = Path("test_vb.xmi").read_text()
+    assert "orbtyp=oeo" in text
+    assert section(text, "gus") == Path("test_vb_hao.orb").read_text().strip()
+    assert ("&geo" in text) == (xmitype == "2026")
+    assert not Path("test_vb.xmo").exists()
+    assert not Path("test_vb.json").exists()
+
+
+def test_novb_oeo_requires_xmvb_for_hao(tmp_path, monkeypatch):
     job, calls, _ = workflow(tmp_path, monkeypatch, "oeo", novb=True)
     job.xmvb_exe = None
-    job.main()
+    with pytest.raises(EnvironmentError, match="HAO precursor"):
+        job.main()
     assert calls == []
-    assert Path("test_vb_hao.xmi").exists()
     assert not Path("test_vb.xmi").exists()
 
 
-def test_failed_hao_stops_before_oeo_input_is_written(tmp_path, monkeypatch):
-    job, calls, _ = workflow(tmp_path, monkeypatch, "oeo")
+@pytest.mark.parametrize("mode", ["hao", "mixed", "oeo_direct"])
+def test_novb_direct_modes_do_not_require_xmvb(tmp_path, monkeypatch, mode):
+    job, calls, _ = workflow(tmp_path, monkeypatch, mode, novb=True)
+    job.xmvb_exe = None
+    job.main()
+    assert calls == []
+    assert Path("test_vb.xmi").exists()
+
+
+@pytest.mark.parametrize("novb", [False, True])
+def test_failed_hao_stops_before_oeo_input_is_written(tmp_path, monkeypatch, novb):
+    job, calls, _ = workflow(tmp_path, monkeypatch, "oeo", novb=novb)
     job.parser_xmo = lambda *args: SimpleNamespace(converged=False)
     with pytest.raises(RuntimeError, match="HAO calculation did not converge"):
         job.main()
