@@ -86,7 +86,7 @@ class autoVBInputParser:
         suffix = self.input_path.suffix.lower()
 
         # 检查是否使用 .xmi 格式输入
-        if ('$ctrl' in self.text.lower() and ('$geo' in self.text.lower() or '&geo' in self.text.lower())) or suffix == ".xmi":
+        if ('$ctrl' in self.text.lower() and '$geo' in self.text.lower()) or suffix == ".xmi":
             logger.info("Detected .xmi input file format...")
             is_xmi = True
         else:
@@ -117,11 +117,10 @@ class autoVBInputParser:
 
     def parse_xmi(self) -> autoVBInputData:
 
-        from .xmi_sections import code, tokens, driver_key
         lines = self.text.splitlines()
         title = self.input_path.stem
         for ln in lines:
-            if code(ln):
+            if ln.strip():
                 title = ln.strip()
                 break
 
@@ -129,7 +128,7 @@ class autoVBInputParser:
         sections: Dict[str, List[List[str]]] = {}
         i = 0
         while i < len(lines):
-            stripped = code(lines[i])
+            stripped = lines[i].strip()
             if not stripped.startswith("$"):
                 i += 1
                 continue
@@ -140,16 +139,16 @@ class autoVBInputParser:
             i += 1
             body_lines: List[str] = []
             while i < len(lines):
-                cur = code(lines[i]).lower()
+                cur = lines[i].strip().lower()
                 if cur == "$end":
                     break
                 body_lines.append(lines[i])
                 i += 1
             sections.setdefault(sec_name, []).append(body_lines)
             # 跳过 $end
-            while i < len(lines) and code(lines[i]).lower() != "$end":
+            while i < len(lines) and lines[i].strip().lower() != "$end":
                 i += 1
-            if i < len(lines) and code(lines[i]).lower() == "$end":
+            if i < len(lines) and lines[i].strip().lower() == "$end":
                 i += 1
 
         settings = VBSettings()
@@ -162,7 +161,6 @@ class autoVBInputParser:
             "draw_xmo": "xmo2svg",
         }
         passthrough = XMIPassthrough()
-        supported_xmi_methods = set(SUPPORTED_METHODS) | {"hc-dfvb", "ms-dfvb"}
 
         # 默认方法
         method: Optional[str] = None
@@ -170,27 +168,7 @@ class autoVBInputParser:
         debug = False
 
         ctrl_lines = sections.get("ctrl", [[]])[0] if sections.get("ctrl") else []
-        driver_lines = sections.get("vbscf", [[]])[0]
-        embedded_geo: list[str] = []
-        in_geo = False
-        for line in ctrl_lines:
-            if code(line).lower() == "&geo":
-                in_geo = True
-            elif code(line).lower() == "&end":
-                in_geo = False
-            elif in_geo:
-                embedded_geo.append(code(line))
-        if embedded_geo:
-            settings.xmitype = "2026"
-        if sections.get("vbscf"):
-            method = "vbscf"
-        driver_tokens = tokens(driver_lines)
-        # READ/MO 是目标程序初猜选项，不是 autoVB 的 NBO/GVB 初猜选择。
-        passthrough.vbscf_extra_lines = [t for t in driver_tokens
-                                       if driver_key(t) not in ("int", "iscf", *supported_xmi_methods)]
-        ctrl_tokens = tokens(ctrl_lines) + [t for t in driver_tokens
-                                          if driver_key(t) in ("int", "iscf", *supported_xmi_methods)]
-        charge, spin = 0, 1
+        ctrl_tokens = "\n".join(ctrl_lines).split()
         for token in ctrl_tokens:
             s = token.strip()
 
@@ -201,17 +179,9 @@ class autoVBInputParser:
                 key_lower = key.lower()
                 mapped_key = alias_map.get(key_lower, key_lower)
 
-                if key_lower in supported_xmi_methods:
-                    method = key_lower + "=" + value
-                    continue
-                if key_lower in ("charge", "ncharge", "nmul"):
-                    if key_lower == "nmul":
-                        spin = int(value)
-                    else:
-                        charge = int(value)
-                    continue
-                if key_lower == "guess" and value.lower() in ("read", "mo", "auto"):
-                    passthrough.ctrl_extra_lines.append(token)
+                if key_lower in SUPPORTED_METHODS:
+                    if method is None:
+                        method = key_lower
                     continue
                 if mapped_key == "basis":
                     basis = value
@@ -236,8 +206,9 @@ class autoVBInputParser:
 
             # 无等号的开关型字段，例如 sort
             key_lower = s.lower()
-            if key_lower in supported_xmi_methods:
-                method = key_lower
+            if key_lower in SUPPORTED_METHODS:
+                if method is None:
+                    method = key_lower
                 continue
             mapped_key = alias_map.get(key_lower, key_lower)
             if mapped_key == "debug":
@@ -257,7 +228,7 @@ class autoVBInputParser:
 
         if method is None:
             raise ValueError(f"Failed to parse method from $ctrl section in {self.input_path}")
-        if method.split("=", 1)[0] not in supported_xmi_methods:
+        if method not in SUPPORTED_METHODS:
             raise ValueError(f"Unsupported method: {method}. Supported methods are: {SUPPORTED_METHODS}")
         if not basis:
             raise ValueError(f"Failed to parse basis from $ctrl section in {self.input_path}")
@@ -275,7 +246,7 @@ class autoVBInputParser:
             passthrough.str_section_text = "\n".join(str_blocks[0])
 
         # 解析几何
-        geo_lines = embedded_geo or (sections.get("geo", [[]])[0] if sections.get("geo") else [])
+        geo_lines = sections.get("geo", [[]])[0] if sections.get("geo") else []
         if not geo_lines:
             raise ValueError(f"Failed to parse $geo section from {self.input_path}")
         geometry = "\n".join(geo_lines).strip()
@@ -289,8 +260,6 @@ class autoVBInputParser:
             method=method,
             basis=basis,
             geometry=geometry,
-            charge=charge,
-            spin=spin,
             debug=debug,
             vbsettings=settings,
             xmi_passthrough=passthrough,
