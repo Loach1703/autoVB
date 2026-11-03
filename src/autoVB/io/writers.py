@@ -139,11 +139,9 @@ def write_xmi_file(filename: str, xmidata: XMIData, xmi_passthrough: 'XMIPassthr
 $ctrl
 {ctrl_text}
 $end
-
-$orb
-{orb_section}
-$end
 '''
+    if orb_section:
+        xmi_text += f'\n$orb\n{orb_section}\n$end\n'
     if xmidata.xmitype != "2026":
         xmi_text += f'''
 $geo

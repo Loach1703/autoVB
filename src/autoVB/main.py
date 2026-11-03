@@ -1,6 +1,7 @@
 import subprocess
 import os
 import re
+import shlex
 import io
 import math
 import numpy as np
@@ -89,6 +90,9 @@ class VBSettings:
         self.orb = self.orb.strip().lower()
         if self.orb not in ORB_MODES:
             raise ValueError("orb must be 'hao', 'mixed', 'oeo', or 'oeo_direct'")
+        if self.orb == "oeo_direct" and not self.atom_slice:
+            logger.info("orb=oeo_direct enables atom_slice for localized active-orbital initial guesses.")
+            self.atom_slice = True
         if self.nae < 0:
             raise ValueError("VBSettings: 'nae' must be >= 0")
         if self.nao < 0:
@@ -269,7 +273,10 @@ class autoVBMain:
         logger.info(f"find formchk execution: {self.formchk_exe}")
 
     def _check_xmvb_env(self):
-        self.xmvb_exe = find_tool("xmvb")
+        if self.input_data.vbsettings.xmitype == 'open':
+            self.xmvb_exe = find_tool(os.environ.get("AUTOVB_XMVB_CPP_EXE") or "xmvb-cpp.exe")
+        else:
+            self.xmvb_exe = find_tool("xmvb")
         logger.info(f"find XMVB execution: {self.xmvb_exe}")
 
     def _check_automr_env(self):
@@ -484,7 +491,15 @@ class autoVBMain:
                 filename = self.blw_name
             else:
                 filename = self.xmi_name
-        xmvb_cmd = f"{self.xmvb_exe} -n {self.input_data.nproc} {filename}.xmi 1> {filename}.xmo  2> {filename}.err"
+        executable = shlex.quote(str(self.xmvb_exe))
+        input_path = shlex.quote(f"{filename}.xmi")
+        if self.input_data.vbsettings.xmitype == 'open':
+            threads = shlex.quote(str(self.input_data.nproc))
+            xmvb_cmd = f"OMP_NUM_THREADS={threads} {executable} {input_path}"
+        else:
+            threads = shlex.quote(str(self.input_data.nproc))
+            xmvb_cmd = f"{executable} -n {threads} {input_path}"
+        xmvb_cmd += f" 1> {shlex.quote(f'{filename}.xmo')} 2> {shlex.quote(f'{filename}.err')}"
         self.run_subprocess_command(xmvb_cmd, f"XMVB execution completed successfully for {filename}.xmi.", f"XMVB execution failed for {filename}.xmi, check {filename}.xmo for details.")
 
     def get_gvb_filename(self) -> Path:

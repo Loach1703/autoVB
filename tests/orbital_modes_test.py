@@ -36,10 +36,29 @@ def test_unknown_orb_setting_is_rejected():
         VBSettings(orb="unknown").validate()
 
 
+@pytest.mark.parametrize("options", [
+    "orb=oeo_direct", "orb=OEO_DIRECT,atom_slice=false",
+    "atom_slice=false,orb=oeo_direct", "orb=oeo_direct,atom_slice=true",
+])
+def test_oeo_direct_forces_atom_slice_regardless_of_option_order(options):
+    parser = autoVBInputParser.__new__(autoVBInputParser)
+    settings = parser.parse_autovb_options(f"autovb{{{options}}}")
+    assert settings.atom_slice is True
+
+
+@pytest.mark.parametrize("mode", ["hao", "mixed", "oeo", "oeo_direct"])
+@pytest.mark.parametrize("atom_slice", [False, True])
+def test_only_oeo_direct_forces_atom_slice(mode, atom_slice):
+    settings = VBSettings(orb=mode, atom_slice=atom_slice)
+    settings.validate()
+    assert settings.atom_slice is (atom_slice or mode == "oeo_direct")
+
+
 @pytest.mark.parametrize("mode,expected", [
     ("hao", "1*3\n2\n1 # active\n3"),
     ("mixed", "3 1 1\n1 2 3\n1 # active\n3"),
-    ("oeo_direct", "3 3 3\n1 2 3\n1 2 3\n1 2 3"),
+    ("oeo_direct", None),
+    ("oeo", None),
 ])
 def test_orbital_domains_preserve_numbering_and_active_space(tmp_path, mode, expected):
     path = tmp_path / "direct.xmi"
@@ -48,8 +67,11 @@ def test_orbital_domains_preserve_numbering_and_active_space(tmp_path, mode, exp
         str_section_text="1:1 2:3",
     ))
     text = path.read_text()
-    assert section(text, "orb") == expected
-    assert f"orbtyp={'oeo' if mode == 'oeo_direct' else 'hao'}" in text
+    if expected is None:
+        assert "$orb" not in text
+    else:
+        assert section(text, "orb") == expected
+    assert f"orbtyp={'oeo' if mode in ('oeo', 'oeo_direct') else 'hao'}" in text
     assert "nao=2\nnae=2" in text
     assert section(text, "str") == "1:1 2:3"
     assert "itmax=30 custom=value" in text
@@ -133,6 +155,8 @@ def test_oeo_composes_with_blw_guess_and_bovb_stream(tmp_path, monkeypatch):
         assert section(text, "str") == "1:1 2:3"
     assert "\nvbscf\n" in Path("test_vb_hao.xmi").read_text()
     assert "orbtyp=hao" in Path("test_vb_hao.xmi").read_text()
+    assert "$orb" in Path("test_vb_hao.xmi").read_text()
+    assert "$orb" not in Path("test_vb.xmi").read_text()
     assert "orbtyp=oeo" in Path("test_bovb.xmi").read_text()
     assert "\nbovb\n" in Path("test_bovb.xmi").read_text()
 
@@ -206,8 +230,8 @@ def test_oeo_output_without_orb_block_keeps_weights_and_geometry(tmp_path, xmity
     path = tmp_path / "oeo.xmo"
     write_xmi_file(path.with_suffix(".xmi"), input_data(orb="oeo_direct", xmitype=xmitype))
     text = path.with_suffix(".xmi").read_text()
-    start, end = text.index("$orb"), text.index("$end", text.index("$orb")) + 4
-    path.write_text(text[:start] + text[end:] +
+    assert "$orb" not in text
+    path.write_text(text +
                     "\n******  WEIGHTS OF STRUCTURES ******\n1 1.0 ****** 2-3\n")
     parsed = XmoParser(path).parse()
     assert len(parsed.geo) == 3
