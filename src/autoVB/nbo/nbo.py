@@ -13,10 +13,10 @@ from pyscf import gto
 
 from ..utils.utils import (
     make_xmvb_format_text,
-    replace_col_orbital_numbers,
     get_orbital_atom_contribution,
     pyscf_to_xyz,
 )
+from ..utils.ao_ordering import reorder_cartesian_orbitals
 from ..io.logging_config import get_logger
 from .active_space import (
     ActiveSpaceCandidate,
@@ -143,12 +143,11 @@ class XMVBNBO:
 
     def _change_orbital_order(self) -> None:
         '''
-        内部方法，根据self.dxx_indices和self.fxxx_indices重排轨道矩阵的行顺序，存储在self.orbital_matrix中
+        按 Gaussian/NBO 的 D/F 分量顺序重排 AO 列，存储在 self.orbital_matrix 中
         '''
-        if self.dxx_indices:
-            self.orbital_matrix = replace_col_orbital_numbers(self.orbital_matrix, self.dxx_indices)
-        if self.fxxx_indices:
-            self.orbital_matrix = replace_col_orbital_numbers(self.orbital_matrix, self.fxxx_indices, orbital_type='f')
+        self.orbital_matrix = reorder_cartesian_orbitals(
+            self.orbital_matrix, self.dxx_indices, self.fxxx_indices, source="gaussian",
+        )
 
     def _read_orbital_from_nbo(self) -> None:
         '''

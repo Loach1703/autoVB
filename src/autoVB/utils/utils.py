@@ -495,13 +495,18 @@ def array_to_orb(dat_orbital_matrix: np.ndarray, reorder_d: bool=True, reorder_f
             logger.info("F orbitals reordered.")
     return all_pair_text
 
-def main_read_gamess_dat(path: Path, all_orbital_number: int=None, d_index: list=[]) -> np.ndarray:
+def main_read_gamess_dat(
+    path: Path, all_orbital_number: int | None = None,
+    d_index: list[int] | tuple[int, ...] = (),
+    f_index: list[int] | tuple[int, ...] = (),
+) -> np.ndarray:
     """
     读取并解析 GAMESS .dat 文件中的轨道数据，返回二维系数矩阵。
     Args:
         path (Path): 输入文件路径
-        all_orbital_number (optional[int]): 活性轨道最大编号
+        all_orbital_number: 最多读取的轨道条数；为 None 时读取全部轨道。
         d_index (list[int]): 需要重排的D轨道起始基函数编号列表
+        f_index (list[int]): 需要重排的F轨道起始基函数编号列表
     Returns:
         np.ndarray: 形状为 (轨道数, 基函数数) 的二维数组
     """
@@ -511,9 +516,8 @@ def main_read_gamess_dat(path: Path, all_orbital_number: int=None, d_index: list
     if all_orbital_number:
         orbital_matrix = orbital_matrix[:all_orbital_number, :]
         logger.info(f"Truncated dat_orbital_matrix to first {all_orbital_number} orbitals.")
-    if d_index:
-        orbital_matrix = replace_col_orbital_numbers(orbital_matrix, d_index, 3, 'd')
-    return orbital_matrix
+    from .ao_ordering import reorder_cartesian_orbitals
+    return reorder_cartesian_orbitals(orbital_matrix, d_index, f_index, source='gamess')
 
 def print_localized_orbitals_info(number: int, orbital: np.ndarray, atom_labels: dict, need_print: bool = False, need_atom_number:int = 0):
     """
