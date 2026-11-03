@@ -46,14 +46,14 @@ def xmo2xmi(argv=None) -> int:
         "--method",
         choices=SUPPORTED_METHODS,
         default=None,
-        help="replace the method in $ctrl, for example vbpt2 or bovb",
+        help="replace the method in $vbscf or legacy $ctrl, for example vbpt2 or bovb",
     )
     parser.add_argument(
         "--iscf",
         type=int,
         choices=(2, 5, 6, 7, 8, 9),
         default=None,
-        help="replace iscf in $ctrl",
+        help="replace iscf in $vbscf or legacy $ctrl",
     )
     args = parser.parse_args(argv)
 

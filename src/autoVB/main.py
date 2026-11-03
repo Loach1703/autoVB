@@ -202,6 +202,7 @@ class XMIPassthrough:
     '''
     ctrl_extra_lines: list[str] = field(default_factory=list)
     str_section_text: Optional[str] = None
+    vbscf_extra_lines: list[str] = field(default_factory=list)
 
 @dataclass
 class autoVBInputData:

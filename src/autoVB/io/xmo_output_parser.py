@@ -282,6 +282,12 @@ class XmoParser:
 
         # 先提取 XMO 中回显的输入片段，后续解析都基于这些块。
         ctrl_lines = self._section_lines(metadata_lines, "$ctrl")
+        if any(self._strip_comment(line).lower() == "$vbscf" for line in metadata_lines):
+            driver_lines = self._section_lines(metadata_lines, "$vbscf")
+            from .xmi_sections import tokens, driver_key, METHOD_KEYS
+            if not any(driver_key(t) in METHOD_KEYS for t in tokens(driver_lines)):
+                driver_lines = ["vbscf", *driver_lines]
+            ctrl_lines = [*ctrl_lines, *driver_lines]
         ctrl_options = self._parse_ctrl_options(ctrl_lines)
         is_oeo = str(ctrl_options.get("orbtyp", "")).lower() == "oeo"
         orb_lines = (self._section_lines(metadata_lines, "$orb")
@@ -450,7 +456,7 @@ class XmoParser:
         return default
 
     def _parse_method(self, lines: list[str]) -> str:
-        """从 `$ctrl` 中读取计算方法。
+        """从全局和价键驱动控制项中读取计算方法。
 
         Args:
             lines: `$ctrl` 片段内部的行。
@@ -461,7 +467,8 @@ class XmoParser:
         Raises:
             ValueError: 找不到方法行。
         """
-        supported_methods = {method.lower() for method in SUPPORTED_METHODS}
+        from .xmi_sections import METHOD_KEYS
+        supported_methods = {method.lower() for method in SUPPORTED_METHODS} | METHOD_KEYS
         first_bare_token = ""
 
         for key, value in self._iter_ctrl_items(lines):
