@@ -2,7 +2,7 @@
 
 ---
 ## 1. Introduction
-`autoVB`(v0.1.5) is an intelligent automation tool for XMVB calculations that operates directly from molecular structures. It automatically calls Gaussian for NBO calculations, intelligently chooses the active space, supplies reliable initial guesses, generates XMVB input files, runs the calculations, and delivers visual result analysis—all without manual intervention, thereby greatly reducing the complexity of valence bond theory computations.
+`autoVB` is an intelligent automation tool for XMVB calculations that operates directly from molecular structures. It automatically calls Gaussian for NBO calculations, intelligently chooses the active space, supplies reliable initial guesses, generates XMVB input files, runs the calculations, and delivers visual result analysis—all without manual intervention, thereby greatly reducing the complexity of valence bond theory computations.
 If you are not familiar with valence bond theory, refer to the [XMVB tutorial](https://xmvb.xmu.edu.cn/xmvb-course-cn/).
 
 ### 1.1 Environment Configuration

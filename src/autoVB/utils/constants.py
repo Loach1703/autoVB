@@ -1,6 +1,20 @@
 import re
+import tomllib
+from importlib.metadata import version
+from pathlib import Path
 
-VERSION = "0.1.5"
+
+def _project_version() -> str:
+    """源码与可编辑安装直接读取项目版本，已安装的 wheel 使用发行包元数据。"""
+    source = Path(__file__).resolve().parents[2]
+    project = source.parent / "pyproject.toml"
+    if source.name == "src" and project.is_file():
+        with project.open("rb") as stream:
+            return tomllib.load(stream)["project"]["version"]
+    return version("autoVB")
+
+
+VERSION = _project_version()
 FLOAT_RE = re.compile(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$')
 BASIS_FUNCTION_DICT = {
     'S': 'S',
