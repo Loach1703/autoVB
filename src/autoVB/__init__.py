@@ -6,13 +6,14 @@ from .active_space import ActiveSpaceResult, NBOData, NBOOrbital, select_active_
 from .utils.constants import VERSION
 from .models import MolecularData, OrbitalData, VBSettings, XMIPassthrough, autoVBInputData
 
+from .vbkit.nbo2xmi import generate_xmi
 
 if TYPE_CHECKING:
     from .main import autoVBMain
     from .nbo.nbo import XMVBNBO
 
 __all__ = [
-    "ActiveSpaceResult", "NBOData", "NBOOrbital", "select_active_space",
+    "ActiveSpaceResult", "NBOData", "NBOOrbital", "select_active_space", "generate_xmi",
     "VERSION", "MolecularData", "OrbitalData", "VBSettings", "XMIPassthrough",
     "XMVBNBO", "autoVBInputData", "autoVBMain",
 ]

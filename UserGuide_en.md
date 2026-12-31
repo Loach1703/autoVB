@@ -6,6 +6,10 @@
 If you are not familiar with valence bond theory, refer to the [XMVB tutorial](https://xmvb.xmu.edu.cn/xmvb-course-cn/).
 
 ### 1.1 Environment Configuration
+Run `pip install .` in the source directory to install NumPy, RDKit and the base tools, including SVG drawing and Rumer ordering. Gaussian-style input requires Pyssian. Use `pip install '.[gaussian]'` for Gaussian/FCH or `pip install '.[gvb]'` for GVB. Both extras add Pyssian, MOKIT and PySCF. Setting `nbo_file` skips Gaussian execution but still requires MOKIT and PySCF to read the FCH file.
+
+The Python API `XMVBNBO(filename, mol, input_data)` accepts either `autoVB.MolecularData` or a PySCF Mole. With `MolecularData`, analysis of matching Gaussian NBO `.out` and `.37` files requires neither MOKIT nor PySCF. Only `guess=pnbo` needs the additional `.36` file. Supply coordinates in angstroms, 2S as `mol.spin`, multiplicity as `input_data.spin`, and the basis name as `input_data.basis`. AO labels and atom slices must match the coefficient matrix.
+
 Before running `autoVB`, make sure the following executables are available: Gaussian, `formchk`, and `xmvb`. When using `guess=gvb`, MOKIT's `automr` and GAMESS's `rungms` must also be available. A typical configuration is shown below:
 ```bash
 # Specify the full path to the Gaussian executable (or its directory)
@@ -816,3 +820,57 @@ The default output is `<stem>_2026.xmi` or `<stem>_4.xmi`. Inputs may also use `
 `--iscf {2,5,6,7,8,9}` sets ISCF in the target driver section during conversion, replacing existing values or adding it when absent. If omitted, the original value is retained. ISCF text in comments is unchanged.
 
 2026 output omits legacy `IPRINT/OUTPUT/EIGENSOLVER` settings. Custom `&BAS/&ECP` text is preserved; `ORBTYPE/FRGTYPE/WFTYPE` aliases are accepted when reading. Historical layouts remain readable, but newly generated 2026 files use only the current `$VB` layout.
+
+## Python active-space selection
+
+Call `select_active_space(data)` with NBO types, occupations and atom connections. No geometry, coefficient matrix, Gaussian files or external programs are required.
+
+- `spin` is 2S and defaults to zero. For open shells supply alpha occupations. The selector subtracts spin once from the formal electron count. Beta records do not affect selection.
+- Selection precedence is `aoa`, legacy `aoa_bond`, `aoi`, fixed `nae` and `nao`, `threshold`, `rethre`, then automatic rules. With explicit atoms or orbitals, the requested size checks the result.
+- NBO indices, atom connections and returned AOI are one-based. NBO indices may be nonconsecutive. Distinguish multiple bonds on the same atom pair with `orbital_number` and give paired BD and BD* records the same number.
+- `active_atoms` retains repeated centers. The expanded orbital count `nao` may exceed `len(aoi)`. The `method` field identifies the selection mode. The legacy `XMVBNBO.get_aoi()` still returns zero-based matrix indices.
+- Fixed-size and AOA selection infer occupied orbitals from BD, LP and CR unless you supply `occupied_indices`. The raw threshold scans all orbitals including antibonds. Supply the full orbital table for automatic selection.
+
+```python
+from autoVB import NBOData, NBOOrbital, select_active_space
+
+data = NBOData(orbitals=[
+    NBOOrbital(index=14, occupancy=1.91, orbital_type="BD", connection=[1, 2]),
+    NBOOrbital(index=16, occupancy=1.94, orbital_type="LP", connection=[3]),
+    NBOOrbital(index=18, occupancy=0.09, orbital_type="BD*", connection=[1, 2]),
+])
+result = select_active_space(data, nae=4, nao=3)
+print(result.nae, result.nao, result.aoi, result.active_atoms)
+# 4 3 [14, 16] [1, 2, 3]
+```
+
+## Generate XMI from memory
+
+`generate_xmi` returns a string. Pass `output="H2.xmi"` to write the same text to disk.
+This example uses illustrative coefficients. Use actual NBO coefficients for calculations.
+
+```python
+import numpy as np
+from autoVB import MolecularData, NBOData, NBOOrbital, VBSettings, generate_xmi
+
+mol = MolecularData(
+    symbols=["H", "H"],
+    coordinates=np.array([[0, 0, 0], [0, 0, 0.74]]),
+    charge=0, spin=0, nelectron=2,
+    ao_labels=[(0, "H", "1s", ""), (1, "H", "1s", "")],
+    atom_ao_slices=[(0, 1), (1, 2)],
+)
+nbo = NBOData(
+    orbitals=[NBOOrbital(14, 2.0, "BD", connection=[1, 2])],
+    coefficients=np.array([[0.55, 0.55]]),
+)
+text = generate_xmi(
+    mol, nbo, basis="sto-3g", name="H2",
+    settings=VBSettings(xmitype="2026", atom_slice=True),
+)
+```
+
+- Include every occupied orbital as well as any virtual orbitals you select. Each coefficient row matches one entry in `orbitals`, even when NBO numbers are sparse. Each column represents one AO. Use `occupied_indices` for explicit one-based occupied NBO numbers. Open shells require (N + 2S) / 2 occupied alpha records.
+- Supply `ao_order="gaussian"` (default), `"gamess"` or `"xmvb"` for Cartesian D/F components. The last option preserves the supplied order. For `guess="pnbo"`, supply `pnbo_coefficients`.
+- To reuse a selection, pass `selection=select_active_space(nbo, spin=mol.spin)`. Otherwise the API selects orbitals using `settings`. By default, `generate_xmi` follows the supplied AOA order and uses Rumer ordering when AOA is absent. Set `active_order="none"` to keep the expanded NBO order.
+- This API generates a single input. Use `orb="oeo_direct"` for direct OEO. Use the regular workflow for a preceding HAO calculation.

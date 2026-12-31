@@ -6,6 +6,10 @@
 如果你对价键理论还不了解，可以查看[ XMVB 中文教程 ](https://xmvb.xmu.edu.cn/xmvb-course-cn/)。
 
 ### 1.1 环境变量配置
+在源码目录执行 `pip install .` 会安装 NumPy 和 RDKit，默认支持 SVG 绘图和 Rumer 排序。Gaussian 格式的 `.autovb` 和 `.gjf` 输入需要 Pyssian。Gaussian/FCH 工作流使用 `pip install '.[gaussian]'`，GVB 工作流使用 `pip install '.[gvb]'`。两组可选依赖都包含 Pyssian、MOKIT 和 PySCF。指定 `nbo_file` 会跳过 Gaussian 计算，读取对应的 FCH 仍需 MOKIT 和 PySCF。
+
+Python 接口 `XMVBNBO(filename, mol, input_data)` 接受 `autoVB.MolecularData` 或原有的 PySCF Mole。直接传入分子数据时，分析同名前缀的 Gaussian NBO `.out` 和 `.37` 无需 MOKIT 或 PySCF。仅 `guess=pnbo` 还需要 `.36`。坐标单位为埃，`mol.spin` 是 2S，`input_data.spin` 是多重度 2S+1。基组名称由 `input_data.basis` 提供，AO 标签和每个原子的 AO 区间必须与轨道矩阵对应。
+
 在运行 `autoVB` 之前，请确保下列可执行文件能被找到：Gaussian 可执行文件、`formchk` 与 `xmvb`。如果使用 `guess=gvb`，还需要能找到 MOKIT 的 `automr` 与 GAMESS 的 `rungms`。常见的配置方法如下：
 ```bash
 # 指定 Gaussian 可执行程序的完整路径（可为可执行文件或其所在目录）
@@ -827,3 +831,56 @@ xmi2xmi molecule.xmi --iscf 8
 `--iscf {2,5,6,7,8,9}`：转换时指定目标格式驱动块中的 ISCF；已有值会被替换，缺失则添加。不指定时保留原值，注释中的 ISCF 不受影响。
 
 2026 的生成和转换不再携带旧版默认的 `IPRINT/OUTPUT/EIGENSOLVER` 选项。自定义 `&BAS/&ECP` 原文保留；`ORBTYPE/FRGTYPE/WFTYPE` 别名可被读取。文件读取兼容既有历史格式，但新生成的 2026 文件只采用新版 `$VB` 结构。
+
+## Python 活性空间选择接口
+
+已有 NBO 类型、占据数和连接原子时，可以直接调用 `select_active_space(data)`。无需分子坐标、轨道系数、Gaussian 文件或外部计算程序。
+
+- `spin` 是 2S，默认值为 0。开壳层使用 alpha 轨道及其占据数，按原工作流从形式电子总数扣除一次 spin。beta 数据不参与选择。
+- 可指定 `aoa=[1, 2, 3]`、`aoi=[14, 16]`、`nae=4, nao=3`、`threshold` 或 `rethre`。优先级依次为 AOA、旧版 AOA_BOND、AOI、固定大小、普通阈值、修正阈值、自动规则。显式指定原子或轨道时，给定的大小用来校验结果。
+- `NBOOrbital.index`、`connection` 和返回的 `aoi` 均从 1 开始。允许不连续的轨道编号。同一对原子有多个键时，用 `orbital_number` 区分，配对的 BD 和 BD* 应使用相同序号。
+- `active_atoms` 按所选轨道的连接关系展开，保留重复原子。`nao` 是展开后的轨道数，可能大于 `len(aoi)`。`method` 标明选择方式。旧接口 `XMVBNBO.get_aoi()` 仍返回从 0 开始的矩阵下标。
+- 固定大小与 AOA 默认将 BD、LP、CR 视为占据轨道，可用 `occupied_indices` 明确指定。普通阈值会扫描所有轨道，包括反键轨道。自动规则只会分析提供的记录，建议提供完整轨道表。
+
+```python
+from autoVB import NBOData, NBOOrbital, select_active_space
+
+data = NBOData(orbitals=[
+    NBOOrbital(index=14, occupancy=1.91, orbital_type="BD", connection=[1, 2]),
+    NBOOrbital(index=16, occupancy=1.94, orbital_type="LP", connection=[3]),
+    NBOOrbital(index=18, occupancy=0.09, orbital_type="BD*", connection=[1, 2]),
+])
+result = select_active_space(data, nae=4, nao=3)
+print(result.nae, result.nao, result.aoi, result.active_atoms)
+# 4 3 [14, 16] [1, 2, 3]
+```
+
+## 从内存生成 XMI
+
+`generate_xmi` 返回完整的输入文本。添加 `output="H2.xmi"` 可将同一文本写入指定路径。示例系数仅演示接口，实际计算请使用真实的 NBO 系数。
+
+```python
+import numpy as np
+from autoVB import MolecularData, NBOData, NBOOrbital, VBSettings, generate_xmi
+
+mol = MolecularData(
+    symbols=["H", "H"],
+    coordinates=np.array([[0, 0, 0], [0, 0, 0.74]]),
+    charge=0, spin=0, nelectron=2,
+    ao_labels=[(0, "H", "1s", ""), (1, "H", "1s", "")],
+    atom_ao_slices=[(0, 1), (1, 2)],
+)
+nbo = NBOData(
+    orbitals=[NBOOrbital(14, 2.0, "BD", connection=[1, 2])],
+    coefficients=np.array([[0.55, 0.55]]),
+)
+text = generate_xmi(
+    mol, nbo, basis="sto-3g", name="H2",
+    settings=VBSettings(xmitype="2026", atom_slice=True),
+)
+```
+
+- 需包含所有占据轨道和选中的虚轨道。系数矩阵的行与 `orbitals` 列表逐一对应，列对应 AO。轨道编号可不连续。可以用 `occupied_indices` 显式指定占据轨道编号，从 1 开始。开壳层需要 (N + 2S) / 2 条占据的 alpha 轨道记录。
+- `ao_order` 指定笛卡尔 D/F 分量顺序。默认 `"gaussian"`，也支持 `"gamess"` 和 `"xmvb"`。已经按 XMVB 排列的矩阵请用 `"xmvb"`，避免重复重排。使用 `guess="pnbo"` 时需提供 `pnbo_coefficients`。
+- 可传入 `selection=select_active_space(nbo, spin=mol.spin)` 复用选择结果。省略时按 `settings` 选择。默认按给定的 AOA 顺序排列，未指定 AOA 时使用 Rumer 排序。设置 `active_order="none"` 可保留轨道展开顺序。
+- 此接口生成单个输入文件。直接生成 OEO 输入请使用 `orb="oeo_direct"`。需要先计算 HAO 时使用原有工作流。

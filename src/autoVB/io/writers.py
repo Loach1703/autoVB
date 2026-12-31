@@ -36,18 +36,17 @@ class XMIData:
     xmitype: str = "4"
     orb: str = "hao"
 
-def write_xmi_file(filename: str, xmidata: XMIData, xmi_passthrough: 'XMIPassthrough'= None):
-    '''
-    将 XMIData 数据格式写入 .xmi 文件。
-    '2026' 使用 CTRL 内嵌 GEO、charge 和 exact 积分名称；'4' 保留原格式。
-    'open' 仅接受 iscf=7/8/9，默认 8，固定 Davidson 求解器。
-    Args:
-        filename (str): 输出文件名
-        xmidata (XMIData): 包含轨道数据和相关信息的对象
-        xmi_passthrough (XMIPassthrough): 包含透传数据的对象，可选
-    '''
+def write_xmi_file(
+    filename: str | Path, xmidata: XMIData, xmi_passthrough: 'XMIPassthrough | None' = None,
+) -> None:
+    """将 XMVB 输入写入同名 .xmi 文件。"""
+    text = format_xmi(xmidata, xmi_passthrough)
+    Path(filename).with_suffix(".xmi").write_text(text, encoding="utf-8")
+
+
+def format_xmi(xmidata: XMIData, xmi_passthrough: 'XMIPassthrough | None' = None) -> str:
+    """按 4、open 或 2026 格式生成完整 XMI 文本，不访问文件。"""
     iscf = resolve_xmi_iscf(xmidata.xmitype, xmidata.iscf)
-    xmi_path = Path(filename).with_suffix('.xmi')
     def ctrl_key(line: str) -> str:
         s = line.strip().lower()
         if not s:
@@ -160,8 +159,7 @@ $end
         if is_nstr():
             xmi_text += f'\n$str\n{xmi_passthrough.str_section_text}\n$end\n'
         xmi_text += f'\n$gus\n{xmidata.init_guess_section}\n$end\n'
-    with open(xmi_path, 'w') as f:
-        f.write(xmi_text)
+    return xmi_text
 
 
 def write_xmi_with_orbital_guess(

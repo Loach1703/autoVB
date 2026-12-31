@@ -26,7 +26,16 @@ Adjust these paths for your local installation. Add them to `~/.bashrc` or the c
 
 ## Installation
 
-Using Conda for the scientific dependencies is recommended:
+For file conversion and analysis tools, run `pip install .` in the source checkout.
+The base installation includes NumPy and RDKit for SVG drawing and Rumer ordering. Gaussian-style `.autovb` and `.gjf` input parsing requires Pyssian.
+XMI parsing and the in-memory API do not require it.
+
+Use `pip install '.[gaussian]'` for the Gaussian/FCH workflow or `pip install '.[gvb]'`
+for GVB. Both extras add MOKIT, PySCF and Pyssian. Reading an existing FCH file via
+`nbo_file`, `nbo2xmi` or `fch2vb` still needs both packages. External executables are
+installed separately.
+
+For a full calculation environment, we recommend Conda:
 
 ```bash
 conda create -n autovb python=3.11 -y
@@ -62,6 +71,58 @@ autovb --help
 ```
 
 The external programs are checked separately by autoVB when a workflow is run. Make sure `formchk`, `xmvb`, `automr`, and `rungms` are available when the corresponding workflow requires them.
+
+## Active-space selection in Python
+
+Call `select_active_space` with in-memory NBO records. This API only needs NumPy at runtime.
+It does not read files or start Gaussian or XMVB.
+
+```python
+from autoVB import NBOData, NBOOrbital, select_active_space
+
+data = NBOData(orbitals=[
+    NBOOrbital(index=14, occupancy=1.91, orbital_type="BD", connection=[1, 2]),
+    NBOOrbital(index=16, occupancy=1.94, orbital_type="LP", connection=[3]),
+    NBOOrbital(index=18, occupancy=0.09, orbital_type="BD*", connection=[1, 2]),
+])
+result = select_active_space(data, nae=4, nao=3)
+print(result.nae, result.nao, result.aoi, result.active_atoms)
+# 4 3 [14, 16] [1, 2, 3]
+```
+
+Omit `nae` and `nao` for automatic selection. Atom and NBO numbers start at 1.
+Use `result.aoi` directly in autoVB input with the same orbital numbering.
+
+## Generate XMI from memory
+
+`generate_xmi` returns a string. Pass `output="H2.xmi"` to write the same text to disk.
+This example uses illustrative coefficients. Use actual NBO coefficients for calculations.
+
+```python
+import numpy as np
+from autoVB import MolecularData, NBOData, NBOOrbital, VBSettings, generate_xmi
+
+mol = MolecularData(
+    symbols=["H", "H"],
+    coordinates=np.array([[0, 0, 0], [0, 0, 0.74]]),
+    charge=0, spin=0, nelectron=2,
+    ao_labels=[(0, "H", "1s", ""), (1, "H", "1s", "")],
+    atom_ao_slices=[(0, 1), (1, 2)],
+)
+nbo = NBOData(
+    orbitals=[NBOOrbital(14, 2.0, "BD", connection=[1, 2])],
+    coefficients=np.array([[0.55, 0.55]]),
+)
+text = generate_xmi(
+    mol, nbo, basis="sto-3g", name="H2",
+    settings=VBSettings(xmitype="2026", atom_slice=True),
+)
+```
+
+- Include every occupied orbital as well as any virtual orbitals you select. Each coefficient row matches one entry in `orbitals`, even when NBO numbers are sparse. Each column represents one AO. Use `occupied_indices` for explicit one-based occupied NBO numbers. Open shells require (N + 2S) / 2 occupied alpha records.
+- Supply `ao_order="gaussian"` (default), `"gamess"` or `"xmvb"` for Cartesian D/F components. The last option preserves the supplied order. For `guess="pnbo"`, supply `pnbo_coefficients`.
+- To reuse a selection, pass `selection=select_active_space(nbo, spin=mol.spin)`. Otherwise the API selects orbitals using `settings`. By default, `generate_xmi` follows the supplied AOA order and uses Rumer ordering when AOA is absent. Set `active_order="none"` to keep the expanded NBO order.
+- This API generates a single input. Use `orb="oeo_direct"` for direct OEO. Use the regular workflow for a preceding HAO calculation.
 
 ## Command-Line Tools
 
@@ -111,6 +172,7 @@ Charge-change labels are larger and bold in SVG/PNG/HTML and use the full minus 
 
 ### 代码组织
 
+- `active_space/`：独立的 NBO 活性空间数据模型和选择算法。
 - `models.py`：公共参数、输入数据和透传数据模型，不依赖主工作流。
 - `main.py`：Gaussian、NBO/GVB、XMVB 等计算阶段的工作流编排。
 - `cli/`：命令行参数解析、调用工具和显示结果。
