@@ -2,14 +2,17 @@
 
 from typing import TYPE_CHECKING
 
+from .active_space import ActiveSpaceResult, NBOData, NBOOrbital, select_active_space
 from .utils.constants import VERSION
 from .models import OrbitalData, VBSettings, XMIPassthrough, autoVBInputData
+
 
 if TYPE_CHECKING:
     from .main import autoVBMain
     from .nbo.nbo import XMVBNBO
 
 __all__ = [
+    "ActiveSpaceResult", "NBOData", "NBOOrbital", "select_active_space",
     "VERSION", "OrbitalData", "VBSettings", "XMIPassthrough",
     "XMVBNBO", "autoVBInputData", "autoVBMain",
 ]
