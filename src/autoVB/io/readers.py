@@ -1,14 +1,18 @@
+from functools import cached_property
 from pathlib import Path
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Union, get_args, get_origin, get_type_hints
 import re
 from typing import TYPE_CHECKING
-from pyssian import GaussianInFile, GaussianOutFile
 import numpy as np
 from collections import Counter
 
+from ..active_space.models import (
+    NBOHybridInfo, NBOContribution, NBOOrbital, NBOBondAntibondPair,
+    pair_bonds, rectified_occupations,
+)
 from ..utils.constants import SUPPORTED_METHODS
-from ..models import autoVBInputData, VBSettings, XMIPassthrough
+from .molecular_data import as_molecular_data
+from ..models import MolecularData, autoVBInputData, VBSettings, XMIPassthrough
 from .logging_config import get_logger
 
 if TYPE_CHECKING:
@@ -307,6 +311,12 @@ class autoVBInputParser:
         '''
         解析 Gaussian 格式的 autoVB 输入文件，提取方法、基组、分子结构等信息。
         '''
+        try:
+            from pyssian import GaussianInFile
+        except ModuleNotFoundError as exc:
+            if exc.name != "pyssian":
+                raise
+            raise ImportError("Gaussian-style input requires Pyssian. Install pyssian or autoVB[gaussian].") from exc
         with GaussianInFile(self.input_path) as input_file:
             input_file.read()
         # method和basis不会自动读取，原因是GaussianInFile不支持VB方法的读取，它会识别成一整个参数
@@ -469,74 +479,6 @@ class autoVBInputParser:
         return settings
 
 
-@dataclass
-class NBOHybridInfo:
-    """
-    NBO 杂化信息，如 s(42.15%) p1.37(57.72%) d0.00(0.13%)
-    """
-    raw_text: str = ""
-    s_percent: Optional[float] = None
-    p_ratio: Optional[float] = None
-    p_percent: Optional[float] = None
-    d_ratio: Optional[float] = None
-    d_percent: Optional[float] = None
-    f_ratio: Optional[float] = None
-    f_percent: Optional[float] = None
-
-
-@dataclass
-class NBOContribution:
-    """
-    单个贡献项，例如 (66.28%) 0.8141* O 1 ...
-    """
-    contribution_percent: float
-    coefficient: float
-    atom_symbol: str
-    atom_index: int
-    hybrid: NBOHybridInfo
-    coefficient_vector: List[float] = field(default_factory=list)
-
-
-@dataclass
-class NBOOrbital:
-    """
-    一个完整 NBO 轨道块的信息。
-    """
-    index: int
-    occupancy: float
-    orbital_type: str
-    orbital_number: int
-    atoms: List[tuple[str, int]]
-    connection: List[int]
-    raw_header: str
-    raw_text: str
-    orbital_vector: np.ndarray = field(default_factory=lambda: np.array([]))
-    contributions: List[NBOContribution] = field(default_factory=list)
-    spin: str = ""
-
-    def __str__(self):
-        return f"Orbital {self.index}: {self.orbital_type}({self.orbital_number}) Atom(s): {self.atoms} Occupancy: {self.occupancy}\n"
-    
-    __repr__ = __str__
-
-
-@dataclass
-class NBOBondAntibondPair:
-    """
-    成键 NBO 与对应反键 NBO 的配对信息。
-    """
-    bond: NBOOrbital
-    antibond: NBOOrbital
-    key: tuple[int, tuple[int, ...]]
-    # 修正后的占据数
-    rectified_occupancy: float = 2.0
-
-    def __str__(self):
-        return f"Bond: {self.bond.index} {self.bond.connection} {self.bond.occupancy} Antibond: {self.antibond.index} {self.antibond.connection} {self.antibond.occupancy}, Rectified occupancy: {self.rectified_occupancy:.5f}\n"
-    
-    __repr__ = __str__
-
-
 class GaussianNBOParser:
     '''
     解析 Gaussian 的 NBO 输出文件，提取必要的信息，如 NBO 分析结果等
@@ -576,13 +518,13 @@ class GaussianNBOParser:
         "Natural Bond Orbitals (Summary):",
     )
 
-    def __init__(self, nbo_output_path: Path, nbo_orb_path: Path, mol: 'gto.Mole', debug: bool = False, spin: str = "alpha"):
+    def __init__(self, nbo_output_path: Path, nbo_orb_path: Path, mol: 'MolecularData | gto.Mole', debug: bool = False, spin: str = "alpha"):
         self.nbo_output_path = nbo_output_path
         self.nbo_orb_path = nbo_orb_path
-        self.mol = mol
+        self.mol = as_molecular_data(mol)
         self.debug = debug
         self.spin = spin.strip().lower()
-        self.basis_function_number = self.mol.nao_nr()
+        self.basis_function_number = self.mol.nbf
         if self.mol.spin > 0:
             logger.info(
                 f"Detected open-shell system with spin={self.mol.spin}; "
@@ -591,7 +533,6 @@ class GaussianNBOParser:
         self.nbo_data = self.parse_out(spin=self.spin)
         self.parse_out_by_pyssian()
         self.nbo_orbital_matrix, self.occupation_numbers = self.parse_nbo_orbital(spin=self.spin)
-        self.pnbo_orbital_matrix = self.parse_pnbo_orbital(spin=self.spin)
 
         # 填充nbo_data中的 orbital_vector
         for orbital in self.nbo_data:
@@ -680,13 +621,6 @@ class GaussianNBOParser:
         atoms = [(x[0], int(x[1])) for x in re.findall(r"([A-Za-z]{1,2})\s+(\d+)", label)]
         connection = [atom_idx for _, atom_idx in atoms]
         return atoms, connection
-
-    def _bond_pair_key(self, orbital: NBOOrbital) -> tuple[int, tuple[int, ...]]:
-        """
-        BD 与 BD* 的对应关系由 NBO 轨道序号和连接原子确定。
-        例如 BD (2) C 2 - C 4 对应 BD*(2) C 2 - C 4。
-        """
-        return (orbital.orbital_number, tuple(sorted(orbital.connection)))
 
     def _spin_analysis_bounds(
         self,
@@ -878,72 +812,34 @@ class GaussianNBOParser:
         使用 pyssian 解析 NBO 输出文件。
         '''
         try:
+            from pyssian import GaussianOutFile
+        except ModuleNotFoundError as exc:
+            if exc.name != "pyssian":
+                raise
+            self.gaussian_out_data = None
+            return None
+        try:
             with GaussianOutFile(self.nbo_output_path) as GOF:
                 GOF.read()
             self.gaussian_out_data = GOF
             return GOF
-        except:
+        except Exception:
             logger.warning(f"Failed to parse NBO output file {self.nbo_output_path} using pyssian.")
             self.gaussian_out_data = None
             return None
 
     def build_bond_antibond_pairs(self) -> List[NBOBondAntibondPair]:
-        """
-        构建成键 BD 与反键 BD* 的对应关系。
-        Returns:
-            List[NBOBondAntibondPair]: 每个元素包含一个 BD 轨道及其对应 BD* 轨道。
-        """
-        bonds: Dict[tuple[int, tuple[int, ...]], NBOOrbital] = {}
-        antibonds: Dict[tuple[int, tuple[int, ...]], NBOOrbital] = {}
+        """按轨道序号和连接原子匹配成键与反键轨道。"""
+        return pair_bonds(self.nbo_data)
 
-        for orbital in self.nbo_data:
-            if orbital.orbital_type == "BD":
-                bonds[self._bond_pair_key(orbital)] = orbital
-            elif orbital.orbital_type == "BD*":
-                antibonds[self._bond_pair_key(orbital)] = orbital
-
-        pairs: List[NBOBondAntibondPair] = []
-        for key, bond in bonds.items():
-            antibond = antibonds.get(key)
-            if antibond is None:
-                continue
-            else:
-                # 构造修正占据数：假设 BD/BD* 对的总占据数应该接近 2，按照比例调整 BD 的占据数以反映实际偏离。
-                total_occ = bond.occupancy + antibond.occupancy
-                rectified_occupancy = bond.occupancy / (total_occ / 2)
-                logger.debug(f"Found BD/BD* pair with key {key}: Bond occ={bond.occupancy}, Antibond occ={antibond.occupancy}, total={total_occ:.5f}, rectified={rectified_occupancy:.5f}")
-            pairs.append(NBOBondAntibondPair(bond=bond, rectified_occupancy=rectified_occupancy, antibond=antibond, key=key))
-
-        pairs.sort(key=lambda pair: pair.bond.index)
-        return pairs
-    
     def build_rectified_occupancy(self) -> np.ndarray:
-        """
-        构造修正占据数数组。
-
-        对 BD 轨道，如果能找到对应的 BD* 轨道，则假设该 BD/BD* 对总占据数
-        应接近 2，并按 `BD占据数 / ((BD占据数 + BD*占据数) / 2)` 修正。
-        其他轨道类型直接使用原始 NBO 占据数。
-
-        Returns:
-            np.ndarray: 与 `self.occupation_numbers` 等长的修正占据数数组，
-            下标仍为 0-based 轨道索引。
-        """
-        rectified_occupancy = np.array(self.occupation_numbers, dtype=float, copy=True)
-        self.rectified_occupancy_dict: Dict[int, float] = {}
-
-        for orbital in self.nbo_data:
-            if orbital.orbital_type == "BD" and orbital.index in self.bond_antibond_pair_by_bond_index:
-                rectified_value = self.bond_antibond_pair_by_bond_index[
-                    orbital.index
-                ].rectified_occupancy
-            else:
-                rectified_value = orbital.occupancy
-
-            rectified_occupancy[orbital.index - 1] = rectified_value
-            self.rectified_occupancy_dict[orbital.index] = rectified_value
-
-        return rectified_occupancy
+        """保留 .37 中没有对应文本记录的轨道占据数。"""
+        values = rectified_occupations(self.nbo_data, self.bond_antibond_pairs)
+        self.rectified_occupancy_dict = values
+        result = self.occupation_numbers.astype(float, copy=True)
+        for index, value in values.items():
+            result[index - 1] = value
+        return result
 
     def _spin_matrix_bounds(
         self,
@@ -1058,6 +954,11 @@ class GaussianNBOParser:
         nbo_orbital_matrix = origin_nbo_orbital_matrix[:-1]
         occupation_numbers = origin_nbo_orbital_matrix[-1]
         return nbo_orbital_matrix, occupation_numbers
+
+    @cached_property
+    def pnbo_orbital_matrix(self) -> np.ndarray:
+        """只在请求 PNBO 初猜时读取对应自旋的 .36 文件。"""
+        return self.parse_pnbo_orbital(spin=self.spin)
 
     def parse_pnbo_orbital(self, spin: str = "alpha") -> np.ndarray:
         """

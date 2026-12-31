@@ -7,11 +7,56 @@ from typing import Optional
 
 import numpy as np
 
+from .active_space.models import ActiveSpaceResult as ActiveSpaceResult, NBOData as NBOData
 from .io.logging_config import get_logger
 from .utils.orbital_modes import ORB_MODES
 from .utils.xmi import resolve_xmi_iscf
 
 logger = get_logger(__name__)
+
+@dataclass
+class MolecularData:
+    """NBO 分析需要的分子数据。坐标单位为埃，spin 为 2S，原子和 AO 从零编号。"""
+
+    symbols: list[str]
+    coordinates: np.ndarray
+    charge: int
+    spin: int
+    nelectron: int
+    # 原子编号、原子标签、壳层和分量，例如 (0, "C", "3d", "xx")。
+    ao_labels: list[tuple[int, str, str, str]]
+    # 每个原子对应的 AO 半开区间 [start, end)。
+    atom_ao_slices: list[tuple[int, int]]
+
+    def __post_init__(self) -> None:
+        self.coordinates = np.asarray(self.coordinates, dtype=float)
+        if self.coordinates.shape != (self.natm, 3) or len(self.atom_ao_slices) != self.natm:
+            raise ValueError("Each atom requires three coordinates and one AO slice.")
+        offset = 0
+        for atom, (start, end) in enumerate(self.atom_ao_slices):
+            if start != offset or not start <= end <= self.nbf:
+                raise ValueError("Atom AO slices must be contiguous and within the AO range.")
+            if any(label[0] != atom for label in self.ao_labels[start:end]):
+                raise ValueError("AO labels disagree with the atom AO slices.")
+            offset = end
+        if offset != self.nbf:
+            raise ValueError("Atom AO slices must cover all AO labels.")
+
+    @property
+    def natm(self) -> int:
+        return len(self.symbols)
+
+    @property
+    def nbf(self) -> int:
+        return len(self.ao_labels)
+
+    def to_xyz(self) -> str:
+        """生成不含原子数和标题的 XMVB 坐标块。"""
+        return "\n".join(
+            f"{sym:2s}  {x:12.9f}  {y:12.9f}  {z:12.9f}"
+            for sym, (x, y, z) in zip(self.symbols, self.coordinates, strict=True)
+        )
+
 
 @dataclass
 class VBSettings:

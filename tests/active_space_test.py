@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autoVB.main import VBSettings
+from autoVB import NBOOrbital, VBSettings
 from autoVB.nbo.active_space import ActiveSpaceCandidate, select_fixed_active_space
 from autoVB.nbo.nbo import XMVBNBO
 
@@ -17,8 +17,8 @@ def nbo_model(orbitals, nae, nao, spin=0, n_occupied=None):
     model.occ_indices = list(range(len(orbitals) if n_occupied is None else n_occupied))
     model.occupation_numbers = np.array([occupancy for _, _, occupancy in orbitals])
     model.nbo_parser = SimpleNamespace(nbo_data=[
-        SimpleNamespace(index=i + 1, orbital_type=kind, connection=atoms)
-        for i, (kind, atoms, _) in enumerate(orbitals)
+        NBOOrbital(index=i + 1, orbital_type=kind, connection=atoms, occupancy=occ)
+        for i, (kind, atoms, occ) in enumerate(orbitals)
     ])
     return model
 

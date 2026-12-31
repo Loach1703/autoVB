@@ -18,8 +18,7 @@ from .utils.orbital_modes import without_orbital_options
 from .models import OrbitalData, VBSettings, XMIPassthrough, autoVBInputData
 from .nbo.nbo import XMVBNBO
 
-from mokit.lib.gaussian import load_mol_from_fch
-from pyscf import gto
+from .io.molecular_data import load_mol_from_fch, require_gto
 
 if TYPE_CHECKING:
     from .io.readers import NBOOrbital
@@ -109,14 +108,8 @@ class autoVBMain:
         '''
         读取NBO计算结果，从Gaussian的.fch文件中加载分子信息。
         '''
-        from .io.writers import write_xmi_file
         fchname = Path(f"{self.nbo_gjf_name}.fch")
-        mol = load_mol_from_fch(fchname)
-        basis = self.input_data.basis
-
-        wxp = XMVBNBO(self.nbo_gjf_name, mol, self.input_data)
-        wxp.set_basis_set(basis)
-        return wxp
+        return XMVBNBO(self.nbo_gjf_name, load_mol_from_fch(fchname), self.input_data)
 
     def generate_gjf_from_geo(self):
         basis = self.input_data.basis
@@ -131,7 +124,7 @@ class autoVBMain:
         elif spin > 1 and spin % 2 == 1:
             spin = 1
             logger.info(f"Spin multiplicity {self.input_data.spin} is odd and greater than 1, use R {method} not U{method} for NBO calculation.")
-        mol = gto.M(
+        mol = require_gto().M(
             atom=self.input_data.geometry,
             basis=basis,
             charge=charge,
@@ -145,7 +138,7 @@ class autoVBMain:
         basis = self.input_data.basis
         charge = self.input_data.charge
         spin = self.input_data.spin
-        mol = gto.M(
+        mol = require_gto().M(
             atom=self.input_data.geometry,
             basis=basis,
             charge=charge,

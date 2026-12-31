@@ -2,12 +2,12 @@ import argparse
 from pathlib import Path
 import sys
 
-from pyscf import gto
+from ..io.molecular_data import require_gto
 
 
 def autovb_nbo_impl(xyz: Path, basis: str, charge: int, spin: int) -> int:
     from ..io.writers import write_gjf_nbo_file
-    mol = gto.M(
+    mol = require_gto().M(
         atom=str(xyz),
         basis=basis,
         charge=charge,

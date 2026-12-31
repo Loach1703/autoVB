@@ -1,6 +1,9 @@
 """Compatibility entry point: xmoview with PNG as the default format."""
 
-from ..vbkit.xmo2png import xmo2png_file
+def xmo2png_file(*args, **kwargs):
+    """仅在实际绘图时加载可选依赖，保留命令行模块的原导入路径。"""
+    from ..vbkit.xmo2png import xmo2png_file as draw
+    return draw(*args, **kwargs)
 
 
 def xmo2png(argv=None) -> int:

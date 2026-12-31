@@ -1,6 +1,8 @@
 import pytest
 import sys
 import subprocess
+import shutil
+import os
 import logging
 from pathlib import Path
 from autoVB.cli import autovb, nbo, xmi, xmo2json
@@ -72,7 +74,7 @@ EXAMPLES = ROOT / "examples" / "C4H6"
 # 只在 examples/C4H6 下运行的特定测试用例：
 # (name, module_name, function_name, argv_list, required_files, expected_returncode)
 CASES = [
-    ("nbo_C4H6", "nbo", "autovb_nbo", ["C4H6.xyz", "cc-pvdz"], ["C4H6.xyz"], 0),
+    ("nbo_C4H6", "nbo", "autovb_nbo", ["C4H6.xyz", "cc-pvdz"], ["C4H6.autovb"], 0),
     ("xmi_C4H6_t", "xmi", "autovb_xmi", ["C4H6", "cc-pvdz", "-t", "1.95"], ["C4H6.fch"], 0),
     ("xmi_C4H6_nae_nao", "xmi", "autovb_xmi", ["C4H6", "cc-pvdz", "-nae", "4", "-nao", "4"], ["C4H6.fch"], 0),
     ("xmi_C4H6_aoa", "xmi", "autovb_xmi", ["C4H6", "cc-pvdz", "-aoa", "1", "4", "6", "8"], ["C4H6.fch"], 0),
@@ -89,14 +91,28 @@ def test_examples_cli(case_name, module_name, func, argv, required_files, expect
         if not (EXAMPLES / f).exists():
             pytest.skip(f"示例文件缺失，跳过: {(EXAMPLES / f)}")
 
-    # 在 examples/C4H6 目录下运行，每个测试用独立 Python 进程调用包内函数
+        shutil.copyfile(EXAMPLES / f, tmp_path / f)
+
+    pytest.importorskip("pyscf")
+    if module_name == "nbo":
+        # 从已有示例的电荷和多重度行之后提取坐标。
+        coords = (tmp_path / "C4H6.autovb").read_text().split("\n0 1\n", 1)[1].strip()
+        (tmp_path / "C4H6.xyz").write_text(f"{len(coords.splitlines())}\nC4H6\n{coords}\n")
+    if module_name == "xmi":
+        pytest.importorskip("mokit")
+        # 仅保留与示例 .37 对应的轨道头行，避免误读同名的 autoVB 运行日志。
+        shutil.copyfile(EXAMPLES / "C4H6.37", tmp_path / "C4H6.37")
+        shutil.copyfile(ROOT / "tests/data/nbo_C4H6.txt", tmp_path / "C4H6.out")
+
+    # 每个测试独立运行，避免覆盖示例输入和输出。
     pycmd = (
         "import sys; "
         f"from autoVB.cli import {module_name} as command_module; "
         f"sys.exit(command_module.{func}({argv!r}))"
     )
     proc = subprocess.run([sys.executable, "-c", pycmd],
-                          cwd=str(EXAMPLES),
+                          cwd=tmp_path,
+                          env=dict(os.environ, PYTHONPATH=str(ROOT / "src")),
                           capture_output=True,
                           text=True,
                           timeout=120)
@@ -111,3 +127,7 @@ def test_examples_cli(case_name, module_name, func, argv, required_files, expect
         f"{case_name} failed: rc={proc.returncode}\n"
         f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
     )
+    if module_name == "nbo":
+        assert "pop=nboread" in (tmp_path / "C4H6.gjf").read_text().lower()
+    if module_name == "xmi":
+        assert "$gus" in (tmp_path / "C4H6.xmi").read_text().lower()

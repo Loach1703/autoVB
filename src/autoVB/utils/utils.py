@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from .constants import D_ORBITAL_3TO4, D_ORBITAL_4TO3, F_ORBITAL_3TO4, F_ORBITAL_4TO3
 from ..io.logging_config import get_logger
+from ..models import MolecularData
 
 if TYPE_CHECKING:
     from pyscf import gto
@@ -550,13 +551,13 @@ def print_localized_orbitals_info(number: int, orbital: np.ndarray, atom_labels:
             print(f"原子 {o[0]} ({o[1]}) 贡献: {round(o[2]*100,1)}%")
     return orbital_atom
 
-def print_localized_orbitals_info_pyscf(number: int, orbital: np.ndarray, mol: 'gto.Mole', need_print: bool = False, need_atom_number:int = 0) -> list[tuple[int, str, float]]:
+def print_localized_orbitals_info_pyscf(number: int, orbital: np.ndarray, mol: 'MolecularData | gto.Mole', need_print: bool = False, need_atom_number:int = 0) -> list[tuple[int, str, float]]:
     """
-    打印轨道信息，采用pyscf的gto类型
+    按原子统计轨道系数平方和
     Args:
         number (int): 轨道编号
         orbital (np.ndarray): 轨道系数数组，一维的，每个对应一个基函数
-        mol (gto): pyscf的gto对象，包含分子信息
+        mol: 分子数据或 PySCF Mole 对象
         need_print (bool): 是否打印轨道信息，默认False
         need_atom_number (int): 需要的原子数量，默认0表示打印所有贡献大于10%的原子
     Returns:
@@ -564,16 +565,13 @@ def print_localized_orbitals_info_pyscf(number: int, orbital: np.ndarray, mol: '
     """
     square_sum_coeff = sum(abs(orbital)**2)
     orbital_atom = []
-    # 所有基函数的列表：int 原子序号（从0开始），str 原子符号+编号，str 基函数类型, str 基函数磁量子数，长度为基函数总数
-    atom_labels: list[tuple[int,str,str,str]] = mol.ao_labels(fmt=False)
-    num_atoms = mol.natm
-    # [壳层起始, 壳层结束, 起始基函数索引, 结束基函数索引]
-    slices: list[list[int,int,int,int]] = mol.aoslice_by_atom()
-    for j in range(num_atoms):
-        # 第j个原子的起始和结束基函数索引
-        start_index = slices[j][2]
-        end_index = slices[j][3]
-        # print(orbital[start_index:end_index])
+    if isinstance(mol, MolecularData):
+        atom_labels = mol.ao_labels
+        slices = mol.atom_ao_slices
+    else:
+        atom_labels = mol.ao_labels(fmt=False)
+        slices = [(start, end) for _, _, start, end in mol.aoslice_by_atom()]
+    for j, (start_index, end_index) in enumerate(slices):
         contribution = sum(abs(orbital[start_index:end_index])**2)
         # 计算该原子的基函数系数平方和
         if contribution / square_sum_coeff >= 0.1:
@@ -644,12 +642,12 @@ def print_basis_function_info_pyscf(number: int, atom_num: int, orbital: np.ndar
             print(f"{o[1]}基函数 贡献: {round(o[2]*100,1)}%")
     return orbital_atom
 
-def get_orbital_atom_contribution(orbital: np.ndarray, mol: 'gto.Mole') -> list[list[int]]:
+def get_orbital_atom_contribution(orbital: np.ndarray, mol: 'MolecularData | gto.Mole') -> list[list[int]]:
     """
     获取一组轨道的原子贡献度信息，返回每个轨道最高贡献度的两个原子组成的list
     Args:
         orbital (np.ndarray): 轨道系数数组，二维的，每行对应一个轨道
-        mol (gto): pyscf的gto对象，包含分子信息
+        mol: 分子数据或 PySCF Mole 对象
     Returns:
         list[list[int]]: 每个轨道最高贡献度的两个原子
     """

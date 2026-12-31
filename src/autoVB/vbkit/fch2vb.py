@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from mokit.lib.gaussian import load_mol_from_fch
+from ..io.molecular_data import load_mol_from_fch
 
 from ..models import XMIPassthrough
 from ..utils.ao_ordering import cartesian_shell_indices_from_fch
@@ -27,10 +27,10 @@ def build_init_guess_section(orbital_matrix: NDArray[np.float64]) -> str:
 def fch2vb_impl(fch_path: Path, output: Path | None = None, basis: str = "", norb: int | None = None) -> Path:
     """将 FCH 转为 GAMESS 输入，重排 D/F 分量后导出 XMVB 初猜文件。"""
     fch_path = Path(fch_path)
+    mol = load_mol_from_fch(fch_path)
     subprocess.run(["fch2inp", str(fch_path)], check=True)
 
     inp_path = fch_path.with_suffix(".inp")
-    mol = load_mol_from_fch(fch_path)
     norb = norb or math.ceil(mol.nelectron / 2)
     d_indices, f_indices, cart_nbf = cartesian_shell_indices_from_fch(fch_path)
     orbital_matrix = main_read_gamess_dat(

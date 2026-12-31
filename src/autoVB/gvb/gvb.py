@@ -7,7 +7,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 import numpy as np
 from typing import List, Dict, Optional, Tuple, TYPE_CHECKING
-from pyscf import gto
+from ..io.molecular_data import load_mol_from_fch, require_gto
 
 from ..io.logging_config import get_logger
 from ..utils.constants import BASIS_FUNCTION_DICT, FLOAT_RE, D_ORBITAL_3TO4, D_ORBITAL_4TO3, F_ORBITAL_3TO4, F_ORBITAL_4TO3
@@ -19,11 +19,11 @@ from ..utils.utils import (
     replace_col_orbital_numbers,
     array_to_orb,
     replace_row_orbital_numbers,
-    get_orbital_atom_contribution,
     pyscf_to_xyz,
 )
 
 if TYPE_CHECKING:
+    from pyscf import gto
     from ..models import autoVBInputData
     from ..io.writers import XMIData
 
@@ -192,7 +192,6 @@ class XMVBGVB:
         Returns:
             pyscf.gto.Mole: PySCF 分子对象。
         """
-        from mokit.lib.gaussian import load_mol_from_fch
         return load_mol_from_fch(self.fch_path)
 
     def _df_indices(self) -> None:
@@ -214,7 +213,7 @@ class XMVBGVB:
         self.dxx_indices = []
         self.fxxx_indices = []
 
-        cart_mol = gto.Mole()
+        cart_mol = require_gto().Mole()
         cart_mol.atom = self.geometry_text
         cart_mol.basis = self.basis_set
         cart_mol.charge = self.input_data.charge if self.input_data else 0

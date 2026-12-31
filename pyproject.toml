@@ -8,15 +8,11 @@ version = "0.1.5"
 description = "A generator of XMVB input file: AutoVB tools"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = [
-    "numpy",
-    "pyscf",
-    "mokit",
-    "rdkit",
-    "pyssian",
-]
+dependencies = ["numpy", "rdkit"]
 
 [project.optional-dependencies]
+gaussian = ["pyscf", "mokit", "pyssian"]
+gvb = ["pyscf", "mokit", "pyssian"]
 visualization = ["pyvista>=0.44,<0.50"]
 visualization-html = ["pyvista>=0.49,<0.50", "trame-pyvista>=0.2,<0.3", "nest-asyncio2>=1.7,<2"]
 
