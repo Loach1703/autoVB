@@ -22,7 +22,9 @@ def input_data(**options):
 
 
 def section(text, name):
-    return text.split(f"${name}\n", 1)[1].split("$end", 1)[0].strip()
+    marker = f"&{name}\n" if "$vb\n" in text else f"${name}\n"
+    end = "&end" if marker.startswith("&") else "$end"
+    return text.split(marker, 1)[1].split(end, 1)[0].strip()
 
 
 @pytest.mark.parametrize("mode", ["hao", "mixed", "oeo", "oeo_direct"])

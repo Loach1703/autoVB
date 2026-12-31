@@ -38,7 +38,15 @@ def test_output_defaults_and_legacy_format(tmp_path, xmitype, expected):
     if xmitype == "2026":
         ctrl = text.split("$ctrl\n", 1)[1].split("$end", 1)[0]
         assert "&geo\nH 0 0 0\nH 0 0 0.74\n&end\n" in ctrl
-        assert "\ncharge=0\n" in ctrl and "\nint=exact\n" in ctrl
+        assert "charge=0\n" in ctrl
+        driver = text.split("$vb\n", 1)[1].split("$end", 1)[0]
+        assert "int=exact\n" in driver and "guess=read\n" in driver
+        assert "iscf=" not in ctrl and "\nint=" not in ctrl
+        assert "vbscf\n" in driver
+        assert "nao=2\n" in driver and "nao=" not in ctrl
+        assert "&orb\n" in driver and "&gus\n" in driver
+        assert "$orb" not in text and "$gus" not in text
+        assert "iprint=" not in text and "output=aim" not in text
         assert "ncharge=" not in text and "$geo" not in text
     else:
         assert "\nncharge=0\n" in text and "\nint=libcint\n" in text

@@ -131,7 +131,13 @@ def write_xmi_file(filename: str, xmidata: XMIData, xmi_passthrough: 'XMIPassthr
 
     if xmidata.sort and "sort" not in extra_keys:
         ctrl_lines.append('sort')
+    driver_lines: list[str] = []
     if xmidata.xmitype == "2026":
+        from .xmi_sections import split_vb
+        ctrl_lines, driver_lines = split_vb(
+            ctrl_lines, getattr(xmi_passthrough, "vb_extra_lines", ()),
+        )
+        ctrl_lines.extend(getattr(xmi_passthrough, "ctrl_raw_blocks", ()))
         ctrl_lines.extend(["&geo", xmidata.geo_section, "&end"])
     ctrl_text = "\n".join(ctrl_lines)
     
@@ -140,29 +146,20 @@ $ctrl
 {ctrl_text}
 $end
 '''
-    if orb_section:
-        xmi_text += f'\n$orb\n{orb_section}\n$end\n'
-    if xmidata.xmitype != "2026":
-        xmi_text += f'''
-$geo
-{xmidata.geo_section}
-$end
-'''
-
-    # 如果用户提供了$str
-    if is_nstr():
-        str_body = f'''
-$str
-{xmi_passthrough.str_section_text}
-$end
-'''
-        xmi_text += str_body
-
-    xmi_text += f'''
-$gus
-{xmidata.init_guess_section}
-$end
-'''
+    if driver_lines:
+        xmi_text += "\n$vb\n" + "\n".join(driver_lines) + "\n"
+        if orb_section:
+            xmi_text += f'&orb\n{orb_section}\n&end\n'
+        if is_nstr():
+            xmi_text += f'&str\n{xmi_passthrough.str_section_text}\n&end\n'
+        xmi_text += f'&gus\n{xmidata.init_guess_section}\n&end\n$end\n'
+    else:
+        if orb_section:
+            xmi_text += f'\n$orb\n{orb_section}\n$end\n'
+        xmi_text += f'\n$geo\n{xmidata.geo_section}\n$end\n'
+        if is_nstr():
+            xmi_text += f'\n$str\n{xmi_passthrough.str_section_text}\n$end\n'
+        xmi_text += f'\n$gus\n{xmidata.init_guess_section}\n$end\n'
     with open(xmi_path, 'w') as f:
         f.write(xmi_text)
 
@@ -178,10 +175,10 @@ def write_xmi_with_orbital_guess(
 
     Args:
         xmi_text: 原始 XMI 文件文本。
-        orb_text: 新 ``.orb`` 文件文本，用于替换 ``$gus`` 主体。
+        orb_text: 新 ``.orb`` 文件文本，用于替换旧版 ``$gus`` 或新版 ``&gus``。
         output: 新 XMI 文件路径。
-        method: 可选的新计算方法，只替换 ``$ctrl`` 中原有的方法行。
-        iscf: 可选的新 ISCF 值，只替换 ``$ctrl`` 中原有的 ``iscf``。
+        method: 可选的新计算方法，替换 VB 或旧 CTRL 驱动块中的方法。
+        iscf: 可选的新 ISCF 值，修改对应格式的驱动块。
 
     Returns:
         写出的 XMI 文件路径。
@@ -199,10 +196,13 @@ def write_xmi_with_orbital_guess(
 
 def _replace_xmi_section_body(text: str, section: str, body: str) -> str:
     """替换指定 XMI section 的主体，保留 section 标记和其他文本。"""
+    from .xmi_sections import code
+    nested = any(code(line).lower() == "$vb" for line in text.splitlines())
+    prefix = "&" if nested and section in ("orb", "gus", "str") else "$"
     section_pattern = re.compile(
-        rf"^(?P<header>[ \t]*\${re.escape(section)}[ \t]*\r?\n)"
+        rf"^(?P<header>[ \t]*{re.escape(prefix)}{re.escape(section)}[ \t]*(?:[#;][^\r\n]*)?\r?\n)"
         rf"(?P<body>.*?)"
-        rf"(?P<footer>^[ \t]*\$end[ \t]*(?=\r?$))",
+        rf"(?P<footer>^[ \t]*{re.escape(prefix)}end[ \t]*(?:[#;][^\r\n]*)?(?=\r?$))",
         flags=re.IGNORECASE | re.MULTILINE | re.DOTALL,
     )
     match = section_pattern.search(text)
@@ -219,65 +219,50 @@ def _replace_xmi_section_body(text: str, section: str, body: str) -> str:
     )
 
 
-def _replace_xmi_method(text: str, method: str) -> str:
-    """只替换 XMI ``$ctrl`` 中的计算方法行。"""
-    ctrl_pattern = re.compile(
-        r"^(?P<header>[ \t]*\$ctrl[ \t]*\r?\n)"
+def _replace_driver_token(text: str, pattern: str, replacement: str, label: str) -> str:
+    """定位驱动块并替换控制项，保留注释和其余文本。"""
+    section = "vb" if re.search(r"^\s*\$vb\b", text, re.I | re.M) else "ctrl"
+    block = re.search(
+        rf"^(?P<header>[ \t]*\${section}[ \t]*(?:[;#][^\r\n]*)?\r?\n)"
         r"(?P<body>.*?)"
-        r"(?P<footer>^[ \t]*\$end[ \t]*(?=\r?$))",
-        flags=re.IGNORECASE | re.MULTILINE | re.DOTALL,
+        r"(?P<footer>^[ \t]*\$end[ \t]*(?:[;#][^\r\n]*)?(?=\r?$))",
+        text, flags=re.I | re.M | re.S,
     )
-    ctrl_match = ctrl_pattern.search(text)
-    if ctrl_match is None:
-        raise ValueError("Failed to find $ctrl section in XMI text.")
+    if block is None:
+        raise ValueError(f"Failed to find ${section} section in XMI text.")
+    changed = False
+    result: list[str] = []
+    raw = False
+    for line in block["body"].splitlines(keepends=True):
+        parts = re.split(r"([#;][^\r\n]*)", line, maxsplit=1)
+        marker = parts[0].strip().lower()
+        if marker.startswith("&"):
+            raw = marker != "&end"
+        if not changed and not raw:
+            parts[0], count = re.subn(pattern, lambda _: replacement, parts[0], count=1, flags=re.I)
+            changed = count > 0
+        result.append("".join(parts))
+    if not changed:
+        if section != "vb":
+            raise ValueError(f"Failed to find {label} in XMI $ctrl section.")
+        newline = "\r\n" if block["header"].endswith("\r\n") else "\n"
+        result.insert(0, replacement + newline)
+    return text[:block.start("body")] + "".join(result) + text[block.end("body"):]
 
-    method_pattern = re.compile(
-        rf"^(?P<indent>[ \t]*)(?:{'|'.join(map(re.escape, SUPPORTED_METHODS))})"
-        r"(?P<trailing>[ \t]*)(?P<carriage>\r?)$",
-        flags=re.IGNORECASE | re.MULTILINE,
-    )
-    ctrl_body, replacement_count = method_pattern.subn(
-        rf"\g<indent>{method}\g<trailing>\g<carriage>",
-        ctrl_match.group("body"),
-        count=1,
-    )
-    if replacement_count == 0:
-        raise ValueError("Failed to find method line in XMI $ctrl section.")
-    return (
-        text[: ctrl_match.start("body")]
-        + ctrl_body
-        + text[ctrl_match.end("body") :]
-    )
+
+def _replace_xmi_method(text: str, method: str) -> str:
+    """替换 VB 块中的计算方法，兼容旧的 CTRL 格式。"""
+    from .xmi_sections import METHOD_KEYS
+    names = sorted(set(SUPPORTED_METHODS) | METHOD_KEYS, key=len, reverse=True)
+    pattern = (rf"(?<!\S)(?:{'|'.join(map(re.escape, names))})"
+               r"(?:[ \t]*=[ \t]*[^\s;#]+)?(?=\s|$)")
+    return _replace_driver_token(text, pattern, method, "method")
 
 
 def _replace_xmi_ctrl_option(text: str, key: str, value: str) -> str:
-    """替换 XMI ``$ctrl`` 中一个已有的 ``key=value`` 控制项。"""
-    ctrl_pattern = re.compile(
-        r"^(?P<header>[ \t]*\$ctrl[ \t]*\r?\n)"
-        r"(?P<body>.*?)"
-        r"(?P<footer>^[ \t]*\$end[ \t]*(?=\r?$))",
-        flags=re.IGNORECASE | re.MULTILINE | re.DOTALL,
-    )
-    ctrl_match = ctrl_pattern.search(text)
-    if ctrl_match is None:
-        raise ValueError("Failed to find $ctrl section in XMI text.")
-
-    option_pattern = re.compile(
-        rf"(?<!\S){re.escape(key)}\s*=\s*\S+",
-        flags=re.IGNORECASE,
-    )
-    ctrl_body, replacement_count = option_pattern.subn(
-        f"{key}={value}",
-        ctrl_match.group("body"),
-        count=1,
-    )
-    if replacement_count == 0:
-        raise ValueError(f"Failed to find {key} in XMI $ctrl section.")
-    return (
-        text[: ctrl_match.start("body")]
-        + ctrl_body
-        + text[ctrl_match.end("body") :]
-    )
+    """在对应格式的驱动块中替换指定控制项。"""
+    pattern = rf"(?<!\S){re.escape(key)}[ \t]*=[ \t]*[^\s;#]+"
+    return _replace_driver_token(text, pattern, f"{key}={value}", key)
 
 
 def write_json_summary(

@@ -198,6 +198,28 @@ autovb{xmitype=open,iscf=9}
 autovb{xmitype=2026}
 ```
 
+
+执行程序也由 `xmitype` 选择：`4` 通过 PATH 查找 `xmvb`，并使用 `-n` 指定核数；`open` 优先使用环境变量 `AUTOVB_XMVB_CPP_EXE` 指定的可执行文件，否则在 PATH 中查找 `xmvb-cpp.exe`。CPP 调用不传 `-n`，而以 autoVB 的 `--nproc` 设置 `OMP_NUM_THREADS`。此选择适用于 BLW、HAO 和最终计算。`2026` 的执行程序映射暂不调整，沿用现有调用行为，不新增拒绝执行检查。
+
+2026 输入使用新版 `$VB` 结构：`$CTRL` 仅保留 `BASIS/ECP/CHARGE/NMUL/MOLDEN` 及内嵌 `&GEO/&BAS/&ECP`；方法、活性空间、结构类别、轨道类型及 `INT/ISCF/GUESS/ITMAX` 等全部写入 `$VB`。轨道、显式结构和初猜分别写为该块内的 `&ORB/&STR/&GUS`，以 `&END` 结束。OEO 不输出 `&ORB`。不再生成旧 `$VBSCF` 或顶层 `$ORB/$STR/$GUS`。`4/open` 的格式和执行程序选择保持不变。
+
+```text
+$CTRL
+BASIS=cc-pvdz CHARGE=0 NMUL=1
+&GEO
+H 0 0 0
+H 0 0 0.74
+&END
+$END
+$VB
+VBSCF NAO=2 NAE=2 STR=FULL ORBTYP=OEO FRGTYP=ATOM
+INT=EXACT ISCF=8 GUESS=READ ITMAX=2000
+&GUS
+...
+&END
+$END
+```
+
 ##### 2.3.3.11 orb=n
 选择轨道展开方式，字符串参数，默认为 `hao`。它与初猜来源 `guess` 分开设置，不改变已选择的活性空间、轨道编号或价键结构。
 
@@ -206,9 +228,11 @@ autovb{xmitype=2026}
 | `hao` | 保留当前 HAO 定域范围 | 直接计算，默认行为不变 |
 | `mixed` | 非活性轨道在全体系展开，活性轨道保留原来的原子范围 | 直接计算，不增加 HAO 预计算 |
 | `oeo` | 所有轨道在全体系展开 | 先运行 HAO-VBSCF，再以其 `.orb` 作为初猜计算 OEO |
-| `oeo_direct` | 所有轨道在全体系展开 | 直接使用所选 `guess`，不增加 HAO 预计算 |
+| `oeo_direct` | 所有轨道在全体系展开 | 强制启用 `atom_slice` 生成活性初猜，不增加 HAO 预计算 |
 
-`mixed` 写出 `orbtyp=hao`、`frgtyp=atom`，通过 `$orb` 扩展非活性轨道的原子范围；两个 OEO 模式写出 `orbtyp=oeo`，并给所有轨道提供全体系的 `$orb` 定义。显式选择 `mixed` 或 OEO 时，会替换透传的 `orbtyp`、`frgtyp`，其他控制选项照常保留。`orb` 本身不作为 XMVB 关键字写出。
+`mixed` 写出 `orbtyp=hao`、`frgtyp=atom`，通过 `$orb` 扩展非活性轨道的原子范围；两个 OEO 模式写出 `orbtyp=oeo`，由程序自动使用全部基函数，不输出冗余的 `$orb` 块；HAO 前置输入仍保留 `$orb`。显式选择 `mixed` 或 OEO 时，会替换透传的 `orbtyp`、`frgtyp`，其他控制选项照常保留。`orb` 本身不作为 XMVB 关键字写出。
+
+`orb=oeo_direct` 会强制启用 `atom_slice`，即使显式设置 `atom_slice=false` 也会改为 `true`，与参数顺序无关。NBO 和 GVB 路径均将活性初猜在对应原子以外的基函数系数清零；此截断只影响初猜，OEO 优化仍使用全部基函数，非活性初猜不受该参数影响。
 
 `orb=oeo` 使用 `xxx_vb_hao.xmi` 进行 HAO-VBSCF，随后读取 `xxx_vb_hao.orb` 并生成 `xxx_vb.xmi`。若检测到 HAO 未收敛则停止。与 `bovb_stream` 组合时，顺序为 HAO-VBSCF → OEO-VBSCF → OEO-BOVB；与 `guess=blw` 组合时，BLW 初猜计算位于这些阶段之前。`xmitype=open` 的 `iscf` 设置，以及 `xmitype=2026` 显式设置的 `iscf=7/8/9` 在 HAO 阶段继续保留；其余情况的 HAO 预计算使用 `iscf=5`。
 
@@ -445,6 +469,8 @@ xmo2html xmvb-125835346.log
 
 `fch2xmi` 是 `fch2vb` 的同功能别名。
 
+GAMESS 的 Cartesian D/F 系数会重排为 XMVB 的分量顺序；壳层位置由 FCH 的实际 `Shell types` 确定，SP 壳以及球谐 D/F 壳展开后的长度均计入，不依赖 `--basis` 名称推断。NBO/PNBO 主流程使用 Gaussian/NBO 专用的 F 置换，GVB 使用 GAMESS 置换。
+
 ```bash
 fch2vb <fch-file> [-o OUTPUT] [--basis BASIS] [--norb N]
 fch2xmi <fch-file> [-o OUTPUT] [--basis BASIS] [--norb N]
@@ -496,8 +522,8 @@ xmo2xmi <xmi-file> [-o OUTPUT] [--method METHOD] [--iscf {2,5,6,7,8,9}]
 
 - `<xmi-file>`：输入的 XMVB `.xmi` 文件，同时需要存在同名 `.orb` 文件。
 - `-o`、`--output`：输出 `.xmi` 路径，默认命名为 `<原文件名>_new.xmi`。
-- `--method METHOD`：替换 `$ctrl` 中的计算方法，例如 `vbpt2` 或 `bovb`；默认不修改方法。
-- `--iscf {2,5,6,7,8,9}`：替换 `$ctrl` 中的 `iscf`；默认不修改 `iscf`。
+- `--method METHOD`：替换 `$VB` 或旧格式 `$CTRL` 中的计算方法，例如 `vbpt2` 或 `bovb`；默认不修改方法。
+- `--iscf {2,5,6,7,8,9}`：替换 `$VB` 或旧格式 `$CTRL` 中的 `iscf`；默认不修改 `iscf`。
 
 例如：
 
@@ -785,3 +811,19 @@ XMVB 计算成功收敛，关键结果为：
 <img src="examples/R24_vb.svg" alt="R24 valence bond structures" width="900">
 
 左上角的结构 12 具有最大的权重，其活性电子配对为 5-4、1-6、2-7 和 8-9。其余结构展示了同一组活性原子之间不同的电子重配对方式，可以直观看出各共价结构对总波函数的相对贡献。
+
+### 3.8 `xmi2xmi`
+
+自动识别并互转 XMVB 4 和 2026 输入格式，无需指定来源或目标格式，也不运行计算。独立的 `$geo ... $end` 判为 4；`$ctrl` 内嵌的 `&geo ... &end` 判为 2026。
+
+```bash
+xmi2xmi molecule.xmi
+xmi2xmi molecule_2026.xmi -o molecule_4.inp
+xmi2xmi molecule.xmi --iscf 8
+```
+
+默认写入 `<原文件名>_2026.xmi` 或 `<原文件名>_4.xmi`，也支持 `.inp` 输入和 `-o/--output`。转换同时拆分或合并 `$CTRL/$VB`，将全部 VB 参数和轨道/结构/初猜子块移入或移出 `$VB`；旧版转为 2026 时根据 `$GUS` 形式补充 `GUESS=READ/MO`，不重写系数。转换会移动坐标块，替换 `ncharge` ↔ `charge`、`int=libcint` ↔ `int=exact`。其他积分值、ISCF、轨道系数、结构定义、额外块和注释保留，不重新生成整份输入。坐标块同时存在、重复或缺失时明确报错；输出不能与输入为同一个文件。此工具转换输入语法，不检查其他关键字是否被目标程序支持。
+
+`--iscf {2,5,6,7,8,9}`：转换时指定目标格式驱动块中的 ISCF；已有值会被替换，缺失则添加。不指定时保留原值，注释中的 ISCF 不受影响。
+
+2026 的生成和转换不再携带旧版默认的 `IPRINT/OUTPUT/EIGENSOLVER` 选项。自定义 `&BAS/&ECP` 原文保留；`ORBTYPE/FRGTYPE/WFTYPE` 别名可被读取。文件读取兼容既有历史格式，但新生成的 2026 文件只采用新版 `$VB` 结构。

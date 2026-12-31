@@ -282,10 +282,20 @@ class XmoParser:
 
         # 先提取 XMO 中回显的输入片段，后续解析都基于这些块。
         ctrl_lines = self._section_lines(metadata_lines, "$ctrl")
+        vb_section = next((name for name in ("$vb", "$vbscf")
+                           if any(self._strip_comment(line).lower() == name for line in metadata_lines)), None)
+        vb_lines = self._section_lines(metadata_lines, vb_section) if vb_section else []
+        if vb_section:
+            from .xmi_sections import tokens, driver_key, METHOD_KEYS
+            if not any(driver_key(t) in METHOD_KEYS for t in tokens(vb_lines)):
+                vb_lines = ["vbscf", *vb_lines]
+            ctrl_lines = [*ctrl_lines, *vb_lines]
         ctrl_options = self._parse_ctrl_options(ctrl_lines)
         is_oeo = str(ctrl_options.get("orbtyp", "")).lower() == "oeo"
-        orb_lines = (self._section_lines(metadata_lines, "$orb")
-                     if not is_oeo or any(self._strip_comment(line).lower() == "$orb" for line in metadata_lines) else [])
+        orb_marker = "&orb" if vb_section == "$vb" else "$orb"
+        orbital_source = vb_lines if vb_section == "$vb" else metadata_lines
+        orb_lines = (self._section_lines(orbital_source, orb_marker)
+                     if not is_oeo or any(self._strip_comment(line).lower() == orb_marker for line in orbital_source) else [])
         geo_lines = (self._section_lines(ctrl_lines, "&geo")
                      if any(self._strip_comment(line).lower() == "&geo" for line in ctrl_lines)
                      else self._section_lines(metadata_lines, "$geo"))
@@ -450,7 +460,7 @@ class XmoParser:
         return default
 
     def _parse_method(self, lines: list[str]) -> str:
-        """从 `$ctrl` 中读取计算方法。
+        """从全局和价键驱动控制项中读取计算方法。
 
         Args:
             lines: `$ctrl` 片段内部的行。
@@ -461,7 +471,8 @@ class XmoParser:
         Raises:
             ValueError: 找不到方法行。
         """
-        supported_methods = {method.lower() for method in SUPPORTED_METHODS}
+        from .xmi_sections import METHOD_KEYS
+        supported_methods = {method.lower() for method in SUPPORTED_METHODS} | METHOD_KEYS
         first_bare_token = ""
 
         for key, value in self._iter_ctrl_items(lines):
@@ -492,7 +503,8 @@ class XmoParser:
         for key, value in self._iter_ctrl_items(lines):
             if key == method_key:
                 continue
-            options[key] = value if value is not None else True
+            from .xmi_sections import driver_key
+            options[driver_key(key)] = value if value is not None else True
 
         return options
 
