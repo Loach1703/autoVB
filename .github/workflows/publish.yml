@@ -3,8 +3,6 @@ name: Publish autoVB
 on:
   push:
     branches: [main]
-    # 首次发布由指定标签触发，后续版本通过发布正式 Release 触发。
-    tags: [v0.1.5]
   release:
     types: [published]
   workflow_dispatch:
@@ -13,6 +11,10 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/tests.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -55,7 +57,7 @@ jobs:
           from autoVB import NBOData, NBOOrbital, select_active_space
           from autoVB.draw_xmo import MoleculeBondVariantDrawer
           expected = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          assert autoVB.VERSION == version("autovb") == expected
+          assert autoVB.__version__ == autoVB.VERSION == version("autovb") == expected
           data = NBOData([NBOOrbital(1, 1.98, "BD", connection=[1, 2])])
           assert select_active_space(data, nae=2, nao=2).aoi == [1]
           PY
@@ -79,10 +81,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   release-assets:
-    needs: build
-    if: >-
-      (github.event_name == 'release' && !github.event.release.prerelease) ||
-      (github.event_name == 'push' && github.ref == 'refs/tags/v0.1.5')
+    needs: [build, tests]
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,19 +98,4 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           sha256sum *.whl *.tar.gz > SHA256SUMS
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            gh release create "$RELEASE_TAG" *.whl *.tar.gz SHA256SUMS \
-              --repo "$GITHUB_REPOSITORY" --verify-tag --title "autoVB $RELEASE_TAG" \
-              --notes-file - <<'NOTES'
-          ### feat
-          - Select active spaces directly from in-memory NBO data.
-          - Generate XMVB inputs in 4, 2026 and open formats.
-          - Convert XMI files and visualize VB structures as SVG, PNG or interactive HTML.
-
-          ### installation
-          - Install the base package with `pip install autovb` on Python 3.11 or later.
-          - NumPy and RDKit are the only required dependencies.
-          NOTES
-          else
-            gh release upload "$RELEASE_TAG" *.whl *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY"
-          fi
+          gh release upload "$RELEASE_TAG" *.whl *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY"
