@@ -3,11 +3,38 @@
 `autoVB` is a Python workflow tool for preparing and running XMVB valence-bond calculations.
 It can select an active space, prepare initial guesses, generate XMVB input files, run calculations, and produce result summaries and SVG plots.
 
-The full documentation is available in [UserGuide.md](UserGuide.md) and [UserGuide_en.md](UserGuide_en.md).
+The full documentation is available in [UserGuide.md](https://github.com/Loach1703/autoVB/blob/main/UserGuide.md) and [UserGuide_en.md](https://github.com/Loach1703/autoVB/blob/main/UserGuide_en.md).
 
-## Prerequisites
+## Installation
 
-- Python >= 3.11
+Use Python 3.11 or newer. Install the published package from PyPI with
+
+```bash
+python -m pip install autovb
+autovb --help
+```
+
+The base package includes NumPy and RDKit. It supports active-space selection,
+in-memory XMI generation, Rumer ordering, file conversion and SVG drawing.
+For an editable installation from a source checkout, run `python -m pip install -e .`.
+
+| Additional functionality | Installation |
+| --- | --- |
+| Gaussian/FCH workflow | `python -m pip install "autovb[gaussian]"` |
+| GVB workflow | `python -m pip install "autovb[gvb]"` |
+| PNG rendering | `python -m pip install "autovb[visualization]"` |
+| Interactive HTML | `python -m pip install "autovb[visualization-html]"` |
+
+The Gaussian and GVB extras install PySCF and Pyssian. Gaussian-style `.autovb` and
+`.gjf` inputs use Pyssian. Reading FCH files, including via `nbo_file`, `nbo2xmi` or
+`fch2vb`, also requires MOKIT. Install MOKIT separately in the same environment.
+
+```bash
+conda install -c mokit -c conda-forge mokit
+```
+
+## External programs for calculations
+
 - Gaussian and `formchk` for the default NBO workflow
 - XMVB (`xmvb`) for VB calculations
 - MOKIT (`automr`) and GAMESS (`rungms`) when using `guess=gvb`
@@ -23,54 +50,6 @@ export GMS=/share/apps/gamess/rungms
 ```
 
 Adjust these paths for your local installation. Add them to `~/.bashrc` or the corresponding shell startup file if they should persist between sessions.
-
-## Installation
-
-For file conversion and analysis tools, run `pip install .` in the source checkout.
-The base installation includes NumPy and RDKit for SVG drawing and Rumer ordering. Gaussian-style `.autovb` and `.gjf` input parsing requires Pyssian.
-XMI parsing and the in-memory API do not require it.
-
-Use `pip install '.[gaussian]'` for the Gaussian/FCH workflow or `pip install '.[gvb]'`
-for GVB. Both extras add MOKIT, PySCF and Pyssian. Reading an existing FCH file via
-`nbo_file`, `nbo2xmi` or `fch2vb` still needs both packages. External executables are
-installed separately.
-
-For a full calculation environment, we recommend Conda:
-
-```bash
-conda create -n autovb python=3.11 -y
-conda activate autovb
-conda install -c conda-forge numpy pyscf rdkit -y
-conda install -c mokit -c conda-forge mokit -y
-pip install pyssian
-```
-
-For a source checkout, install the package normally after preparing the dependencies above:
-
-```bash
-pip install --no-deps .
-```
-
-If a wheel has already been built, install it instead:
-
-```bash
-pip install --no-deps dist/autovb-*.whl
-```
-
-For developers working directly from a source checkout, editable installation is optional:
-
-```bash
-pip install --no-deps -e .
-```
-
-Check the installation with:
-
-```bash
-python -c "import autoVB, mokit, numpy, pyscf, rdkit, pyssian; print('Python dependencies are ready')"
-autovb --help
-```
-
-The external programs are checked separately by autoVB when a workflow is run. Make sure `formchk`, `xmvb`, `automr`, and `rungms` are available when the corresponding workflow requires them.
 
 ## Active-space selection in Python
 
@@ -153,7 +132,7 @@ xmo2html C6H6_vb.xmo
 xmo2json C6H6_vb.xmo
 ```
 
-See [UserGuide.md](UserGuide.md) for input syntax, active-space selection, GVB/BOVB workflows, plotting options, and detailed examples.
+See [UserGuide.md](https://github.com/Loach1703/autoVB/blob/main/UserGuide.md) for input syntax, active-space selection, GVB/BOVB workflows, plotting options, and detailed examples.
 
 For the optional PyVista renderer, install `pip install -e '.[visualization]'`, then run
 `xmoview C6H5NH2_nbo_vb.xmo -f png`.
@@ -180,3 +159,8 @@ Charge-change labels are larger and bold in SVG/PNG/HTML and use the full minus 
 - `io/`：文件解析、文本格式转换和结果序列化；`draw_xmo/` 提供具体绘图实现。
 
 Python 调用建议从 `autoVB.models` 导入公共模型，从 `autoVB.vbkit` 的具体工具模块导入功能函数，例如 `from autoVB.vbkit.xmi2xmi import xmi2xmi_file`。原有 `autoVB.main` 模型导入和 CLI 模块中的工具函数导入继续兼容。
+
+
+## License
+
+[MIT](https://github.com/Loach1703/autoVB/blob/main/LICENSE)

@@ -2,11 +2,11 @@
 
 ---
 ## 1. 简介
-`autoVB`（当前版本 v0.1.4）是一款能够从分子结构出发、全自动完成XMVB计算的智能化工具。其工作流程涵盖：自动调用Gaussian程序执行NBO计算、智能选取活性空间、提供可靠的初始猜测，随后自动生成XMVB输入文件并执行计算，最终输出可视化结果分析。整个过程无需人工干预，显著降低了价键理论计算的门槛。
+`autoVB`（当前版本 v0.1.5）是一款能够从分子结构出发、全自动完成XMVB计算的智能化工具。其工作流程涵盖：自动调用Gaussian程序执行NBO计算、智能选取活性空间、提供可靠的初始猜测，随后自动生成XMVB输入文件并执行计算，最终输出可视化结果分析。整个过程无需人工干预，显著降低了价键理论计算的门槛。
 如果你对价键理论还不了解，可以查看[ XMVB 中文教程 ](https://xmvb.xmu.edu.cn/xmvb-course-cn/)。
 
 ### 1.1 环境变量配置
-在源码目录执行 `pip install .` 会安装 NumPy 和 RDKit，默认支持 SVG 绘图和 Rumer 排序。Gaussian 格式的 `.autovb` 和 `.gjf` 输入需要 Pyssian。Gaussian/FCH 工作流使用 `pip install '.[gaussian]'`，GVB 工作流使用 `pip install '.[gvb]'`。两组可选依赖都包含 Pyssian、MOKIT 和 PySCF。指定 `nbo_file` 会跳过 Gaussian 计算，读取对应的 FCH 仍需 MOKIT 和 PySCF。
+在源码目录执行 `pip install .` 会安装 NumPy 和 RDKit，默认支持 SVG 绘图和 Rumer 排序。Gaussian 格式的 `.autovb` 和 `.gjf` 输入需要 Pyssian。Gaussian/FCH 工作流使用 `pip install '.[gaussian]'`，GVB 工作流使用 `pip install '.[gvb]'`。两组可选依赖都包含 Pyssian 和 PySCF。MOKIT 需另行安装，可执行 `conda install -c mokit -c conda-forge mokit`。指定 `nbo_file` 会跳过 Gaussian 计算，读取对应的 FCH 仍需 MOKIT 和 PySCF。
 
 Python 接口 `XMVBNBO(filename, mol, input_data)` 接受 `autoVB.MolecularData` 或原有的 PySCF Mole。直接传入分子数据时，分析同名前缀的 Gaussian NBO `.out` 和 `.37` 无需 MOKIT 或 PySCF。仅 `guess=pnbo` 还需要 `.36`。坐标单位为埃，`mol.spin` 是 2S，`input_data.spin` 是多重度 2S+1。基组名称由 `input_data.basis` 提供，AO 标签和每个原子的 AO 区间必须与轨道矩阵对应。
 

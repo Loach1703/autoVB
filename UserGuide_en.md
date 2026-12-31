@@ -2,11 +2,11 @@
 
 ---
 ## 1. Introduction
-`autoVB`(v0.1.4) is an intelligent automation tool for XMVB calculations that operates directly from molecular structures. It automatically calls Gaussian for NBO calculations, intelligently chooses the active space, supplies reliable initial guesses, generates XMVB input files, runs the calculations, and delivers visual result analysis—all without manual intervention, thereby greatly reducing the complexity of valence bond theory computations.
+`autoVB`(v0.1.5) is an intelligent automation tool for XMVB calculations that operates directly from molecular structures. It automatically calls Gaussian for NBO calculations, intelligently chooses the active space, supplies reliable initial guesses, generates XMVB input files, runs the calculations, and delivers visual result analysis—all without manual intervention, thereby greatly reducing the complexity of valence bond theory computations.
 If you are not familiar with valence bond theory, refer to the [XMVB tutorial](https://xmvb.xmu.edu.cn/xmvb-course-cn/).
 
 ### 1.1 Environment Configuration
-Run `pip install .` in the source directory to install NumPy, RDKit and the base tools, including SVG drawing and Rumer ordering. Gaussian-style input requires Pyssian. Use `pip install '.[gaussian]'` for Gaussian/FCH or `pip install '.[gvb]'` for GVB. Both extras add Pyssian, MOKIT and PySCF. Setting `nbo_file` skips Gaussian execution but still requires MOKIT and PySCF to read the FCH file.
+Run `pip install .` in the source directory to install NumPy, RDKit and the base tools, including SVG drawing and Rumer ordering. Gaussian-style input requires Pyssian. Use `pip install '.[gaussian]'` for Gaussian/FCH or `pip install '.[gvb]'` for GVB. Both extras add Pyssian and PySCF. Install MOKIT separately with `conda install -c mokit -c conda-forge mokit`. Setting `nbo_file` skips Gaussian execution but still requires MOKIT and PySCF to read the FCH file.
 
 The Python API `XMVBNBO(filename, mol, input_data)` accepts either `autoVB.MolecularData` or a PySCF Mole. With `MolecularData`, analysis of matching Gaussian NBO `.out` and `.37` files requires neither MOKIT nor PySCF. Only `guess=pnbo` needs the additional `.36` file. Supply coordinates in angstroms, 2S as `mol.spin`, multiplicity as `input_data.spin`, and the basis name as `input_data.basis`. AO labels and atom slices must match the coefficient matrix.
 

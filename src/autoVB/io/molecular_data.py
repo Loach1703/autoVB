@@ -29,7 +29,10 @@ def load_mol_from_fch(path: str | Path) -> gto.Mole:
     except ModuleNotFoundError as exc:
         if (exc.name or "").split(".")[0] not in {"mokit", "pyscf"}:
             raise
-        raise ImportError("Reading FCH requires MOKIT and PySCF. Install autoVB[gaussian] or autoVB[gvb].") from exc
+        raise ImportError(
+            "Reading FCH requires MOKIT and PySCF. Install autoVB[gaussian] or autoVB[gvb], "
+            "then run 'conda install -c mokit -c conda-forge mokit'."
+        ) from exc
     return load(path)
 
 
