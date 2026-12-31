@@ -331,3 +331,24 @@ def test_html_annotation_payload_preserves_unicode_and_escapes_script(tmp_path):
     assert json.loads(payload) == panels
     assert "<script>alert(1)</script>" not in document
     assert '<div class="content" id="autovb-scene"' in document
+
+
+def test_charge_placement_avoids_projected_atoms_bonds_and_other_labels():
+    from autoVB.draw_xmo.charge_annotations import _choose_label_center
+
+    anchor = np.zeros(2)
+    empty = np.empty((0, 2))
+    preferred = _choose_label_center(anchor, 10, 8, empty, empty, np.empty(0), 160)
+    assert (preferred > 0).all()
+    starts = np.array([anchor, preferred, [0, 0]])
+    ends = np.array([anchor, preferred, [40, 0]])
+    radii = np.array([10, 10, 4])
+    first = _choose_label_center(anchor, 10, 8, starts, ends, radii, 160)
+    second = _choose_label_center(anchor, 10, 8, np.vstack((starts, first)),
+                                  np.vstack((ends, first)), np.append(radii, 8), 160)
+    for center in (first, second):
+        assert np.linalg.norm(center - preferred) >= 22 - 1e-9
+        nearest_on_bond = np.array([np.clip(center[0], 0, 40), 0])
+        assert np.linalg.norm(center - nearest_on_bond) >= 16 - 1e-9
+        assert np.linalg.norm(center) == pytest.approx(22)
+    assert np.linalg.norm(second - first) >= 20 - 1e-9

@@ -270,7 +270,6 @@ def render_pyvista_scene(
     view_direction = np.asarray(camera[0]) - np.asarray(camera[1])
     view_direction /= np.linalg.norm(view_direction)
     screen_right, screen_up = _screen_axes(view_direction, camera[2])
-    charge_offset = _charge_offset(view_direction, screen_right, screen_up)
     try:
         import pyvista as pv
     except ImportError as exc:
@@ -285,9 +284,13 @@ def render_pyvista_scene(
     visible = set(scene.visible_atoms)
     framework = set(scene.bonds)
     html_panels = []
+    obstacles: list[tuple[np.ndarray, np.ndarray, float]] = []
+    collect_obstacles = False
     atom_legend = atom_legend_entries(scene.symbols, scene.visible_atoms, ATOM_COLORS) if show_legend else []
 
     def sphere(point, radius, color):
+        if collect_obstacles:
+            obstacles.append((point, point, radius))
         mesh = pv.Sphere(center=point, radius=radius, theta_resolution=28, phi_resolution=28)
         plotter.add_mesh(mesh, color=color, **mesh_style)
 
@@ -295,6 +298,8 @@ def render_pyvista_scene(
         distance = np.linalg.norm(end - start)
         if distance < 1e-8:
             raise ValueError("Electron-pair or bond endpoints have coincident coordinates")
+        if collect_obstacles:
+            obstacles.append((start, end, radius))
         mesh = pv.Cylinder(center=(start + end) / 2, direction=end - start,
                            radius=radius, height=distance, resolution=20)
         plotter.add_mesh(mesh, color=color, **mesh_style)
@@ -306,6 +311,8 @@ def render_pyvista_scene(
             if index >= len(scene.structures):
                 continue
             structure = scene.structures[index]
+            obstacles.clear()
+            collect_obstacles = not html_output and show_charges and bool(scene.charge_notes[index])
             if html_output:
                 row, column = divmod(index, columns)
                 labels = []
@@ -374,13 +381,15 @@ def render_pyvista_scene(
                 plotter.add_point_labels(scene.coordinates[scene.visible_atoms] + normal * 0.35,
                                          labels, show_points=False, always_visible=True,
                                          font_size=14, shape_opacity=0, text_color="#111111")
-            if not html_output and show_charges and scene.charge_notes[index]:
+            if collect_obstacles:
                 notes = scene.charge_notes[index]
                 atoms = list(notes)
                 add_png_charge_labels(
-                    plotter, scene.coordinates[atoms] + charge_offset, list(notes.values()),
+                    plotter, scene.coordinates[atoms], list(notes.values()),
+                    atom_radii=[ATOM_RADII.get(scene.symbols[atom].upper(), 0.26) for atom in atoms],
                     color=pair_color, circle=circle_charges, parallel_scale=parallel_scale,
                     panel_size=panel_size, screen_right=screen_right, screen_up=screen_up,
+                    focal_point=np.asarray(camera[1]), obstacles=obstacles,
                 )
             plotter.add_text(f"Rank {index + 1}", position="upper_left", font_size=13,
                              color="#333333", font="arial")
