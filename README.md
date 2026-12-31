@@ -1,5 +1,10 @@
 # autoVB
 
+[![PyPI version](https://img.shields.io/pypi/v/autovb.svg)](https://pypi.org/project/autovb/)
+[![Python versions](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://pypi.org/project/autovb/)
+[![Unit tests](https://github.com/Loach1703/autoVB/actions/workflows/tests.yml/badge.svg?branch=dev)](https://github.com/Loach1703/autoVB/actions/workflows/tests.yml?query=branch%3Adev)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Loach1703/autoVB/blob/main/LICENSE)
+
 `autoVB` is a Python workflow tool for preparing and running XMVB valence-bond calculations.
 It can select an active space, prepare initial guesses, generate XMVB input files, run calculations, and produce result summaries and SVG plots.
 
@@ -160,6 +165,12 @@ Charge-change labels are larger and bold in SVG/PNG/HTML and use the full minus 
 
 Python 调用建议从 `autoVB.models` 导入公共模型，从 `autoVB.vbkit` 的具体工具模块导入功能函数，例如 `from autoVB.vbkit.xmi2xmi import xmi2xmi_file`。原有 `autoVB.main` 模型导入和 CLI 模块中的工具函数导入继续兼容。
 
+
+## Citation
+
+If you use autoVB in a publication, cite the software using [CITATION.cff](https://github.com/Loach1703/autoVB/blob/dev/CITATION.cff)
+and include the version you used. To check the installed version, run
+`python -c "import autoVB; print(autoVB.__version__)"`.
 
 ## License
 
