@@ -7,7 +7,7 @@ from numpy.typing import NDArray
 
 from mokit.lib.gaussian import load_mol_from_fch
 
-from ..main import XMIPassthrough
+from ..models import XMIPassthrough
 from ..utils.ao_ordering import cartesian_shell_indices_from_fch
 from ..io.writers import XMIData, write_xmi_file
 from ..utils.utils import main_read_gamess_dat, make_xmvb_format_text, pyscf_to_xyz

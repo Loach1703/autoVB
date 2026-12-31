@@ -27,7 +27,7 @@ from .active_space import (
 )
 
 if TYPE_CHECKING:
-    from ..main import autoVBInputData
+    from ..models import autoVBInputData
     from ..io.readers import NBOOrbital
     from ..io.writers import XMIData
 

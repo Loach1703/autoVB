@@ -108,3 +108,13 @@ PNG/HTML retain the original element colors by default (`--color-scheme element`
 PNG includes one shared atom-color legend below the grid; HTML shows the same visible-element colors in its upper-right corner. Only visible elements are listed, using the atom sphere colors for either color scheme. Use `--hide-legend` to hide this key; structure weights are retained. SVG has no atom-color legend.
 
 Charge-change labels are larger and bold in SVG/PNG/HTML and use the full minus sign `−`. Add `--circle-charges` to draw an outline circle around each complete charge label; circles are off by default. `--hide-charges` hides both text and circles.
+
+### 代码组织
+
+- `models.py`：公共参数、输入数据和透传数据模型，不依赖主工作流。
+- `main.py`：Gaussian、NBO/GVB、XMVB 等计算阶段的工作流编排。
+- `cli/`：命令行参数解析、调用工具和显示结果。
+- `vbkit/`：可独立调用的小工具，包括格式转换、初猜更新、JSON/数据集导出和绘图。
+- `io/`：文件解析、文本格式转换和结果序列化；`draw_xmo/` 提供具体绘图实现。
+
+Python 调用建议从 `autoVB.models` 导入公共模型，从 `autoVB.vbkit` 的具体工具模块导入功能函数，例如 `from autoVB.vbkit.xmi2xmi import xmi2xmi_file`。原有 `autoVB.main` 模型导入和 CLI 模块中的工具函数导入继续兼容。

@@ -10,7 +10,7 @@ from ..utils.xmi import resolve_xmi_iscf
 from ..utils.orbital_modes import orbital_definition, without_orbital_options
 
 if TYPE_CHECKING:
-    from ..main import XMIPassthrough, autoVBInputData
+    from ..models import XMIPassthrough, autoVBInputData
     from .xmo_output_parser import XmoParsedData, XmoStructureWeight
     from pyscf import gto
 

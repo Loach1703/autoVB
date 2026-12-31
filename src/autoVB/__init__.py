@@ -1,21 +1,28 @@
-"""Public API for the autoVB package."""
+"""autoVB 公共接口；独立工具无需加载主工作流。"""
+
+from typing import TYPE_CHECKING
 
 from .utils.constants import VERSION
-from .nbo.nbo import XMVBNBO
-from .main import (
-    OrbitalData,
-    VBSettings,
-    XMIPassthrough,
-    autoVBInputData,
-    autoVBMain,
-)
+from .models import OrbitalData, VBSettings, XMIPassthrough, autoVBInputData
+
+if TYPE_CHECKING:
+    from .main import autoVBMain
+    from .nbo.nbo import XMVBNBO
 
 __all__ = [
-    "VERSION",
-    "OrbitalData",
-    "VBSettings",
-    "XMIPassthrough",
-    "XMVBNBO",
-    "autoVBInputData",
-    "autoVBMain",
+    "VERSION", "OrbitalData", "VBSettings", "XMIPassthrough",
+    "XMVBNBO", "autoVBInputData", "autoVBMain",
 ]
+
+
+def __getattr__(name: str) -> type[object]:
+    """首次访问时加载计算对象，兼容原有包级导入路径。"""
+    if name == "autoVBMain":
+        from .main import autoVBMain
+        globals()[name] = autoVBMain
+        return autoVBMain
+    if name == "XMVBNBO":
+        from .nbo.nbo import XMVBNBO
+        globals()[name] = XMVBNBO
+        return XMVBNBO
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

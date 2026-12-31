@@ -8,7 +8,7 @@ import numpy as np
 from collections import Counter
 
 from ..utils.constants import SUPPORTED_METHODS
-from ..main import autoVBInputData, VBSettings, XMIPassthrough
+from ..models import autoVBInputData, VBSettings, XMIPassthrough
 from .logging_config import get_logger
 
 if TYPE_CHECKING:

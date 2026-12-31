@@ -24,7 +24,7 @@ from ..utils.utils import (
 )
 
 if TYPE_CHECKING:
-    from ..main import autoVBInputData
+    from ..models import autoVBInputData
     from ..io.writers import XMIData
 
 logger = get_logger(__name__)

@@ -88,7 +88,7 @@ def test_xmo2svg_workflow_setting_rejects_negative_baseline():
 
 @pytest.mark.parametrize('xmitype', ['4', '2026'])
 def test_autovb_main_calls_xmo2svg_file(monkeypatch, tmp_path, xmitype):
-    from autoVB.cli import xmo2svg as xmo2svg_module
+    from autoVB.vbkit import xmo2svg as xmo2svg_module
 
     captured = {}
 
